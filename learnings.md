@@ -400,6 +400,18 @@ This document records architectural insights, data anomalies, API quirks, and te
     - `May 26` – `Aug 26` → Col 113, 114, 121
     By running a deterministic backfill script (`scripts/backfill_2025_accessories.py`), 259 historical records were restored, establishing an unbroken 23-month timeline across all retail product streams.
 
+---
+
+## 19. Dynamic Interim MTD Pruning & Substring Collision Guards
+
+### Future-Proof Interim Period Pruning (`prune_interim_periods`)
+*   **The Problem**: Hardcoding specific interim period exclusions (`Jan 26 MTD`, `Oct 26 MTD`) in multiple endpoints (`/api/scorecard-data`, `/api/monthly-trend`, `/api/export-csv`, and `routes/dashboard.py`) causes newly finalized months (e.g., `Nov 26` alongside `Nov 26 MTD`) to double-count in custom ranges, CSV exports, and trend charts until code is manually patched.
+*   **The Solution**: Implemented `prune_interim_periods(periods)` in `routes/api.py` (and matching logic in `routes/dashboard.py`) to exclude any period whose label ends with ` MTD` whenever the corresponding finalized label (`label[:-4].strip()`) exists in the period set.
+
+### Post-Ingestion Embedded YoY Sync Ordering & Audit Substring Traps
+*   **The Ingestion Order Rule**: Master workbooks still retain legacy 28-store tabs (`Sept 2025`, `Oct 2025`, `Nov 25`). Running `ingest_scorecard.py` upserts those 28 rows; always run `scripts/ingest_embedded_yoy.py` immediately afterward so embedded YoY baselines from the current-year tabs (`Sept 26`, `Oct 26`, `Nov 26`) remain authoritative across all 89 stores.
+*   **Audit Substring Trap**: In validation scripts, matching Excel rows with `str(st_num) in str(val0)` causes false mismatches when one store number is a substring of another code (e.g., `'333'` matching `'F3337'` Medicine Hat Mall instead of `'F3333'` Country Hills, or `'110'` matching `'F1104'` Vaughan Mills instead of `'F1110'` Bayshore). Always match by canonical location name (`short_name`) or exact parsed store integer (`extract_store_num()`), and take the first matching column header (`if key not in col_idx`) so MoM/YoY duplicate headers (e.g., `Sales Vol` at Col 10 and Col 15) do not overwrite MTD columns.
+
 
 
 

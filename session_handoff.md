@@ -375,8 +375,34 @@ Server runs at `http://127.0.0.1:5001`.
 
 ### Database Snapshot (Amjzomlovbuwjneqnumv):
 * **Locations**: 94 active stores (85 original + 9 auto-provisioned in Nov).
-* **Periods**: 25 periods (including `Oct 26` finalized, `Nov 26 MTD`, and full 2025 baseline).
-* **Monthly KPIs**: ~1,200 records with complete 23-month continuity across Revenue, Sales, Traffic, Activations, CPO, Repairs, Accessories, and Bundles.
+* **Periods**: 26 periods (23 active non-interim months from `Jan 2025` to `Nov 26` finalized, with `Jan 26 MTD`, `Oct 26 MTD`, and `Nov 26 MTD` automatically pruned from range/trend queries).
+* **Monthly KPIs**: ~1,290 records with complete 23-month continuity across Revenue, Sales, Traffic, Activations, CPO, Repairs, Accessories, and Bundles.
+
+---
+
+## 15. Finalized November 2026 Month End Ingestion (December 3, 2026)
+
+1. **Ingested Workbook**:
+   * `Franchise Scorecard - Nov 26 Month End.xlsx`
+   * Extracted 588 store records across 15 monthly sheets; upserted finalized **`Nov 26`** (`2026-11-01` to `2026-11-30`, `FULL_MONTH`, **89 stores**):
+     - Gross Revenue: **\$6,162,472.87** (Excel Row 4 Total: \$6,162,473.00)
+     - Sales Volume: **21,922**
+     - Foot Traffic: **171,067**
+     - Activations: **4,222 New + 938 Migrations = 5,160 Total**
+     - CPO: **5,778 units / \$4,074,519.62**
+     - Repairs: **7,888 OOW (\$1,156,500.80) + 2,411 Insurance (\$529,035.62)**
+     - Accessories & Bundles: **7,955 units (\$471,221.40) / 1,730 Protection Bundles**
+   * Re-synced embedded `Nov 25` YoY baselines from `Nov 26` via `scripts/ingest_embedded_yoy.py` (89 stores, \$5,948,409.88 revenue).
+
+2. **Generic Interim MTD Pruning (`prune_interim_periods`)**:
+   * Replaced hardcoded `Jan 26 MTD` / `Oct 26 MTD` filters in `routes/api.py` (including `/api/scorecard-data`, `/api/monthly-trend`, and `/api/export-csv`) and `routes/dashboard.py` with dynamic pruning: any `<Period> MTD` snapshot is automatically excluded whenever finalized `<Period>` exists (`Jan 26 MTD`, `Oct 26 MTD`, and `Nov 26 MTD`).
+
+3. **Spot-Check Validation Audit (`scripts/spot_check_nov_data.py`)**:
+   * `Nov 26` Current Actuals: **135/135 (100.0%) Passed** across 9 sampled stores.
+   * `Oct 26` Current Actuals: **84/84 (100.0%) Passed** across 6 sampled stores.
+   * `Nov 25` YoY Baseline (from `Nov 26`): **60/60 (100.0%) Passed** across 6 sampled stores.
+   * `Oct 2025` YoY Baseline (from `Oct 26`): **50/50 (100.0%) Passed** across 5 sampled stores.
+   * Confirmed `Jan 26` backfilled foot traffic (**30,486 visits**) remained intact.
 
 ### Key Operational Scripts:
 * `python scripts/spot_check_nov_data.py`: Full audit across current actuals and YoY baselines (100% match).

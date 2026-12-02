@@ -48,6 +48,15 @@ def verify_location_access(user, requested_location_id):
             return False, []
     return True, validated
 
+def prune_interim_periods(periods):
+    """Exclude '<Period> MTD' interim snapshots whenever the finalized '<Period>' exists."""
+    labels = {p.get('label', '').strip() for p in periods}
+    return [
+        p for p in periods
+        if not (p.get('label', '').strip().endswith(' MTD') and p.get('label', '').strip()[:-4].strip() in labels)
+    ]
+
+
 @api_bp.route('/scorecard-data')
 @login_required
 def get_scorecard_data():
@@ -123,12 +132,11 @@ def get_scorecard_data():
             if start_p and end_p:
                 min_date = min(start_p['start_date'], end_p['start_date'])
                 max_date = max(start_p['end_date'], end_p['end_date'])
-                matching_periods = [
-                    p for p in all_periods 
+                in_window = [
+                    p for p in all_periods
                     if min_date <= p['start_date'] and p['end_date'] <= max_date
-                    and not (p['label'] == 'Jan 26 MTD' and any(x['label'] == 'Jan 26' for x in all_periods if min_date <= x['start_date'] and x['end_date'] <= max_date))
-                    and not (p['label'] == 'Oct 26 MTD' and any(x['label'] == 'Oct 26' for x in all_periods if min_date <= x['start_date'] and x['end_date'] <= max_date))
                 ]
+                matching_periods = prune_interim_periods(in_window)
                 selected_pids = [p['id'] for p in matching_periods]
                 range_label = f"{matching_periods[0]['label']} – {matching_periods[-1]['label']}"
             else:
@@ -463,11 +471,9 @@ def get_monthly_trend():
         return jsonify({"trend": [], "mom": {}, "yoy": {}})
 
     try:
-        # Fetch all periods (exclude 'Jan 26 MTD' to prevent duplicate Jan data points)
+        # Fetch all periods (exclude interim MTD snapshots when finalized month exists)
         p_resp = supabase.table('scorecard_periods').select('id, label, start_date, end_date').order('start_date').execute()
-        all_p = p_resp.data or []
-        has_full_oct = any(p['label'] == 'Oct 26' for p in all_p)
-        periods = [p for p in all_p if p['label'] != 'Jan 26 MTD' and not (has_full_oct and p['label'] == 'Oct 26 MTD')]
+        periods = prune_interim_periods(p_resp.data or [])
         p_map = {p['id']: p for p in periods}
 
         # Query monthly_kpis for target locations
@@ -804,11 +810,11 @@ def export_csv():
         if start_p and end_p:
             min_date = min(start_p['start_date'], end_p['start_date'])
             max_date = max(start_p['end_date'], end_p['end_date'])
-            matching_periods = [
-                p for p in all_periods 
+            in_window = [
+                p for p in all_periods
                 if min_date <= p['start_date'] and p['end_date'] <= max_date
-                and not (p['label'] == 'Jan 26 MTD' and any(x['label'] == 'Jan 26' for x in all_periods if min_date <= x['start_date'] and x['end_date'] <= max_date))
             ]
+            matching_periods = prune_interim_periods(in_window)
             selected_pids = [p['id'] for p in matching_periods]
             filename = f"scorecard_{start_p['label']}_to_{end_p['label']}.csv"
 
