@@ -239,7 +239,10 @@ async function loadDashboardData() {
     updateBenchmarkTab(data);
 
     // Fetch monthly historical trends & YoY/MoM comparisons across all tabs
-    loadMonthlyTrends(locParam);
+    const activePeriodId = periodFilterMode === "range"
+      ? (document.getElementById("period-end-select")?.value || "")
+      : (document.getElementById("period-select")?.value || "");
+    loadMonthlyTrends(locParam, activePeriodId);
 
   } catch (err) {
     console.error("Error loading dashboard data:", err);
@@ -839,9 +842,10 @@ function setChartViewMode(metric, mode, btn) {
 }
 
 // Monthly Trends Fetcher & Visualizer with YoY / MoM Data (Req 3)
-async function loadMonthlyTrends(locParam) {
+async function loadMonthlyTrends(locParam, periodId = "") {
   try {
-    const res = await fetch(`/api/monthly-trend?location_id=${locParam}`);
+    const periodQs = periodId ? `&period_id=${encodeURIComponent(periodId)}` : "";
+    const res = await fetch(`/api/monthly-trend?location_id=${locParam}${periodQs}`);
     if (!res.ok) throw new Error("Failed to fetch monthly trends");
     const data = await res.json();
     monthlyTrendsData = data;
@@ -920,13 +924,13 @@ function renderExecutiveGrowthMatrix(matrix, mom, yoy) {
   if (!container) return;
 
   const currLbl = document.getElementById("matrix-curr-lbl");
-  if (currLbl && mom.current_period) currLbl.innerText = mom.current_period;
+  if (currLbl) currLbl.innerText = mom.current_period || (matrix[0]?.current_period || "--");
 
   const momLbl = document.getElementById("matrix-mom-lbl");
-  if (momLbl && mom.previous_period) momLbl.innerText = mom.previous_period;
+  if (momLbl) momLbl.innerText = mom.previous_period || "N/A";
 
   const yoyLbl = document.getElementById("matrix-yoy-lbl");
-  if (yoyLbl && yoy.prior_year_period) yoyLbl.innerText = yoy.prior_year_period;
+  if (yoyLbl) yoyLbl.innerText = yoy.prior_year_period || "N/A";
 
   if (!matrix || matrix.length === 0) {
     container.innerHTML = `<div style="color:var(--text-dim);font-size:0.85rem;padding:12px;">Growth metrics loading...</div>`;

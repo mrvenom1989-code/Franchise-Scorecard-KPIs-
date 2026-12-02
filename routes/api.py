@@ -462,6 +462,7 @@ def get_weekly_trend():
 def get_monthly_trend():
     user = session['user']
     loc_param = request.args.get('location_id', 'all')
+    selected_period_id = request.args.get('period_id')
 
     allowed, target_loc_ids = verify_location_access(user, loc_param)
     if not allowed:
@@ -577,6 +578,8 @@ def get_monthly_trend():
             g["conversion_rate_pct"] = round((tot_sales / g["foot_traffic_total"] * 100), 2) if g["foot_traffic_total"] > 0 else None
 
         def calc_delta(c_val, p_val):
+            if c_val is None or p_val is None:
+                return {"current": c_val, "previous": p_val, "delta": 0.0, "pct": 0.0}
             diff = c_val - p_val
             pct = round((diff / p_val * 100), 1) if p_val > 0 else (100.0 if diff > 0 else 0.0)
             return {"current": c_val, "previous": p_val, "delta": round(diff, 2), "pct": pct}
@@ -679,11 +682,24 @@ def get_monthly_trend():
                 }
             })
 
-        # MoM (Month-on-Month) deltas for the latest period vs previous period
+        # Determine active focus index in trend_list (selected period_id, or latest period by default)
+        curr_idx = len(trend_list) - 1 if trend_list else -1
+        if trend_list and selected_period_id:
+            match_idx = next((i for i, t in enumerate(trend_list) if t["period_id"] == selected_period_id), None)
+            if match_idx is None:
+                # If selected_period_id was an interim MTD period pruned from trend_list, match by year-month
+                raw_p = next((p for p in (p_resp.data or []) if p["id"] == selected_period_id), None)
+                if raw_p and raw_p.get("start_date"):
+                    ym = raw_p["start_date"][:7]
+                    match_idx = next((i for i, t in enumerate(trend_list) if t["start_date"][:7] == ym), None)
+            if match_idx is not None:
+                curr_idx = match_idx
+
+        # MoM (Month-on-Month) deltas for the selected period vs previous period
         mom = {}
-        if len(trend_list) >= 2:
-            curr = trend_list[-1]
-            prev = trend_list[-2]
+        if curr_idx >= 1:
+            curr = trend_list[curr_idx]
+            prev = trend_list[curr_idx - 1]
             mom = {
                 "current_period": curr["label"],
                 "previous_period": prev["label"],
@@ -702,8 +718,8 @@ def get_monthly_trend():
 
         # YoY (Year-on-Year) deltas matching same month 1 year ago
         yoy = {}
-        if trend_list:
-            curr = trend_list[-1]
+        if curr_idx >= 0:
+            curr = trend_list[curr_idx]
             curr_start = curr["start_date"]
             prior_year_match = None
             try:
@@ -736,9 +752,9 @@ def get_monthly_trend():
 
         # Growth Matrix for Executive Pulse Table
         growth_matrix = []
-        if trend_list:
-            curr = trend_list[-1]
-            prev = trend_list[-2] if len(trend_list) >= 2 else None
+        if curr_idx >= 0:
+            curr = trend_list[curr_idx]
+            prev = trend_list[curr_idx - 1] if curr_idx >= 1 else None
             py = next((t for t in trend_list if int(t["start_date"][:4]) == int(curr["start_date"][:4]) - 1 and int(t["start_date"][5:7]) == int(curr["start_date"][5:7])), None)
 
             metrics_def = [
