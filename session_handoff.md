@@ -405,18 +405,35 @@ Server runs at `http://127.0.0.1:5001`.
    * Confirmed `Jan 26` backfilled foot traffic (**30,486 visits**) remained intact.
 
 ### Key Operational Scripts:
+* `python scripts/test_dashboard_e2e.py`: Full 16-check E2E API/RBAC/CSV/period-alignment test suite (16/16 passing).
 * `python scripts/spot_check_nov_data.py`: Full audit across current actuals and YoY baselines (100% match).
 * `python scripts/ingest_embedded_yoy.py`: Extracts and syncs embedded YoY columns from current-year sheets.
 * `python scripts/backfill_2025_accessories.py`: Restores 2025 historical merchandise data from sheet columns.
 * `python ingest_scorecard.py --file <path>`: Standard production ingestion engine.
 
+---
+
+## 16. Growth Velocity Period Alignment & E2E Test Suite (December 3, 2026)
+
+1. **Growth Velocity Period Alignment Fix (`routes/api.py` & `static/js/dashboard.js`)**:
+   * **Root Cause**: Selecting an earlier period (e.g. `Oct 26`) updated the top KPI cards, but the **Growth Velocity (MoM & YoY)** section still displayed the latest period (`Nov 26`) because `loadMonthlyTrends()` did not pass `period_id` and `get_monthly_trend()` hardcoded `curr = trend_list[-1]`.
+   * **Fix**: Passed active `period_id` (or `period-end-select` in Custom Range mode) from `loadDashboardData()` to `/api/monthly-trend`, resolved `curr_idx` dynamically in `get_monthly_trend()` (with year-month fallback for interim `MTD` snapshots), guarded `calc_delta()` against `None`, and reset matrix header labels in `renderExecutiveGrowthMatrix()`.
+
+2. **Comprehensive E2E Test Suite (`scripts/test_dashboard_e2e.py`)**:
+   * Created and committed a 16-check Flask `test_client()` suite (**16/16 passing**) validating:
+     - Unauthenticated `/login` redirects & UI controls (`btn-sort-store-num`, Tab 5 charts)
+     - Growth Velocity period alignment (`Oct 26` vs `Nov 26`), `Jan 2025` no-baseline edge case, `Oct 26 MTD` interim fallback, and `Jan 26` traffic preservation (`30,486`)
+     - Custom Ranges (`YTD 2026` = 11M, `Full 2025` = 12M, `L3M` = 3M, reversed range, `All` = 23M) and re-weighted cumulative rate invariants (`ASP`, `Conversion Rate`, `Total Activations = New + Mig`)
+     - 12-month YoY calendar completeness (all 12 `2025` months w/ Accessories + 11 `2026` months)
+     - Multi-store, new store (`#110 Bayshore`), empty/malformed UUID safety, `/api/weekly-trend`, CSV export revenue parity, and Store Manager / Franchise Owner RBAC.
+
 ### Deployment:
 * **Repository**: [https://github.com/mrvenom1989-code/Franchise-Scorecard-KPIs-.git](https://github.com/mrvenom1989-code/Franchise-Scorecard-KPIs-.git)
 * **Production URL**: [https://franchise-scorecard-kp-is-drab.vercel.app/](https://franchise-scorecard-kp-is-drab.vercel.app/)
 * **Latest Commits**:
-  - `cef9580`: Ingest Nov 26 MTD and Oct 26 finalized scorecard with automated store provisioning
-  - `c2c0349`: Ingest embedded 2025 YoY historical baseline for Nov 25, Oct 2025, Sept 2025
-  - `a48d2d4`: Location sorting by # and name, complete 23-month accessories timeline, Tab 5 charts
+  - `f7a3a9f`: Ingest finalized `Nov 26` Month End scorecard, dynamic MTD pruning, and 100% YoY/actuals audit
+  - `2f6a7d4`: Align Growth Velocity MoM and YoY comparisons with selected `period_id`
+  - `e890af1`: Add comprehensive E2E dashboard test suite (`scripts/test_dashboard_e2e.py`)
 
 
 

@@ -412,6 +412,17 @@ This document records architectural insights, data anomalies, API quirks, and te
 *   **The Ingestion Order Rule**: Master workbooks still retain legacy 28-store tabs (`Sept 2025`, `Oct 2025`, `Nov 25`). Running `ingest_scorecard.py` upserts those 28 rows; always run `scripts/ingest_embedded_yoy.py` immediately afterward so embedded YoY baselines from the current-year tabs (`Sept 26`, `Oct 26`, `Nov 26`) remain authoritative across all 89 stores.
 *   **Audit Substring Trap**: In validation scripts, matching Excel rows with `str(st_num) in str(val0)` causes false mismatches when one store number is a substring of another code (e.g., `'333'` matching `'F3337'` Medicine Hat Mall instead of `'F3333'` Country Hills, or `'110'` matching `'F1104'` Vaughan Mills instead of `'F1110'` Bayshore). Always match by canonical location name (`short_name`) or exact parsed store integer (`extract_store_num()`), and take the first matching column header (`if key not in col_idx`) so MoM/YoY duplicate headers (e.g., `Sales Vol` at Col 10 and Col 15) do not overwrite MTD columns.
 
+---
+
+## 20. Synchronizing Trend/Velocity APIs with Selected Period & Test Session Context
+
+### Growth Velocity `period_id` Synchronization
+*   **The Bug**: When a dashboard has both a current-snapshot endpoint (`/api/scorecard-data`) and a historical-trend endpoint (`/api/monthly-trend`), computing MoM/YoY deltas from `trend_list[-1]` causes the Growth Velocity section to stay pinned to the latest month (`Nov 26`) even when the user selects an earlier month (`Oct 26`).
+*   **The Fix**: Pass the active `period_id` (or `period-end-select` in range mode) to `/api/monthly-trend`, resolve `curr_idx` dynamically in `trend_list` (with year-month fallback for pruned interim `MTD` snapshots), and reset Growth Velocity header labels on every render.
+
+### Automated Flask `test_client()` Session Requirements
+*   **Testing Note**: `routes/auth.py` populates `session['user']['location_ids']` at login for non-`super_admin` roles, and `routes/api.py` passes `user['id']` to PostgreSQL UUID queries for `portfolio_benchmark`. In automated `test_client()` suites (`scripts/test_dashboard_e2e.py`), always seed `sess['user']` with a real UUID `id` and the user's `location_ids` list from `user_location_access` so benchmark and RBAC assertions match production behavior accurately.
+
 
 
 
