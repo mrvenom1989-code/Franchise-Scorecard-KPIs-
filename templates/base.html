@@ -39,6 +39,10 @@
       <a href="{{ url_for('admin.user_management') }}" class="btn btn-secondary" title="Manage Users & Scorecards">
         <i data-feather="users"></i> User Admin
       </a>
+      {% elif session.user.get('can_import') %}
+      <a href="{{ url_for('admin.import_page') }}" class="btn btn-secondary" title="Import & Sync Scorecards">
+        <i data-feather="upload-cloud"></i> Import Scorecard
+      </a>
       {% endif %}
 
       <div class="user-badge glass">

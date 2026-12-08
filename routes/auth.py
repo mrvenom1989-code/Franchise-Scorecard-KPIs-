@@ -28,6 +28,28 @@ def roles_required(*allowed_roles):
         return decorated_function
     return decorator
 
+def import_access_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if 'user' not in session:
+            return redirect(url_for('auth.login'))
+        u = session['user']
+        if u.get('role') == 'super_admin' or u.get('can_import'):
+            return f(*args, **kwargs)
+        # Live fallback check in case super_admin granted access during an active session
+        try:
+            auth_user = supabase.auth.admin.get_user_by_id(u['id']).user
+            can_imp = bool((getattr(auth_user, 'app_metadata', None) or {}).get('can_import', False))
+            if can_imp:
+                u['can_import'] = True
+                session['user'] = u
+                return f(*args, **kwargs)
+        except Exception:
+            pass
+        flash("You do not have permission to import scorecards.", "danger")
+        return redirect(url_for('dashboard.index'))
+    return decorated_function
+
 @auth_bp.route('/login', methods=['GET', 'POST'])
 def login():
     if 'user' in session:
@@ -59,6 +81,8 @@ def login():
                 return render_template('login.html', email=email)
 
             role = profile.get('role', 'store_manager')
+            app_meta = getattr(auth_resp.user, 'app_metadata', None) or {}
+            can_import = (role == 'super_admin') or bool(app_meta.get('can_import', False))
 
             # Fetch permitted location IDs (only for non-super_admin)
             location_ids = []
@@ -72,6 +96,7 @@ def login():
                 'email': email,
                 'full_name': profile.get('full_name', email.split('@')[0]),
                 'role': role,
+                'can_import': can_import,
                 'organization_name': profile.get('organization_name', 'Mobile Klinik'),
                 'location_ids': location_ids
             }

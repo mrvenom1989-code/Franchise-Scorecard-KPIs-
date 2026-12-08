@@ -1,11 +1,38 @@
 import os
 from flask import Blueprint, render_template, request, redirect, url_for, session, flash, jsonify
-from routes.auth import login_required, roles_required
+from routes.auth import login_required, roles_required, import_access_required
 from config import supabase
 from create_user import create_or_update_user, update_existing_user
 from ingest_scorecard import main as run_ingest
 
 admin_bp = Blueprint('admin', __name__)
+
+
+def get_auth_import_map():
+    """Return {user_id: bool(can_import)} from Supabase Auth app_metadata."""
+    import_map = {}
+    try:
+        resp = supabase.auth.admin.list_users()
+        auth_users = resp if isinstance(resp, list) else getattr(resp, 'users', []) or []
+        for au in auth_users:
+            meta = getattr(au, 'app_metadata', None) or {}
+            import_map[str(au.id)] = bool(meta.get('can_import', False))
+    except Exception as e:
+        print(f"[WARN] Could not list auth users for import permissions: {e}")
+    return import_map
+
+
+def set_user_import_access(user_id, can_import):
+    """Persist can_import flag in Supabase Auth app_metadata (service-role only)."""
+    try:
+        au = supabase.auth.admin.get_user_by_id(user_id).user
+        meta = dict(getattr(au, 'app_metadata', None) or {})
+        meta['can_import'] = bool(can_import)
+        supabase.auth.admin.update_user_by_id(user_id, {"app_metadata": meta})
+        return True
+    except Exception as e:
+        print(f"[WARN] Failed to update import access for {user_id}: {e}")
+        return False
 
 @admin_bp.route('/users')
 @login_required
@@ -47,12 +74,20 @@ def user_management():
         else:
             users = []
 
+    import_map = get_auth_import_map()
     for u in users:
+        u['can_import'] = (u.get('role') == 'super_admin') or import_map.get(str(u['id']), False)
         u['assigned_store_numbers'] = [
             str(acc['locations']['store_number'])
             for acc in (u.get('user_location_access') or [])
             if acc.get('locations') and acc['locations'].get('store_number') is not None
         ]
+
+    current_can_import = (role == 'super_admin') or import_map.get(str(user_id), False)
+    if session.get('user'):
+        sess_u = dict(session['user'])
+        sess_u['can_import'] = current_can_import
+        session['user'] = sess_u
 
     github_repo = os.environ.get('GITHUB_REPO', 'mrvenom1989-code/Franchise-Scorecard-KPIs-')
     service_account_email = os.environ.get('GOOGLE_SERVICE_ACCOUNT_EMAIL', '')
@@ -61,6 +96,8 @@ def user_management():
     return render_template(
         'admin.html',
         current_user=current_user,
+        current_can_import=current_can_import,
+        import_only=False,
         users=users,
         assignable_locations=assignable_locations,
         github_repo=github_repo,
@@ -107,6 +144,10 @@ def create_user_route():
     )
 
     if success:
+        if role == 'super_admin' and request.form.get('can_import') == 'true':
+            created_prof = supabase.table('user_profiles').select('id').eq('email', email).limit(1).execute()
+            if created_prof.data:
+                set_user_import_access(created_prof.data[0]['id'], True)
         flash(f"User {email} successfully provisioned as {target_role}!", "success")
     else:
         flash(f"Failed to provision user {email}. Check server logs.", "danger")
@@ -169,28 +210,52 @@ def edit_user_route():
     )
 
     if success:
+        if role == 'super_admin':
+            can_import = (target_role == 'super_admin') or (request.form.get('can_import') == 'true')
+            set_user_import_access(user_id, can_import)
         flash(f"User '{full_name}' updated successfully!", "success")
     else:
         flash(f"Failed to update user '{full_name}'. Check logs.", "danger")
 
     return redirect(url_for('admin.user_management'))
 
+@admin_bp.route('/import')
+@login_required
+@import_access_required
+def import_page():
+    current_user = session['user']
+    if current_user.get('role') in ('super_admin', 'admin'):
+        return redirect(url_for('admin.user_management'))
+    return render_template(
+        'admin.html',
+        current_user=current_user,
+        current_can_import=True,
+        import_only=True,
+        users=[],
+        assignable_locations=[],
+        github_repo=os.environ.get('GITHUB_REPO', 'mrvenom1989-code/Franchise-Scorecard-KPIs-'),
+        service_account_email=os.environ.get('GOOGLE_SERVICE_ACCOUNT_EMAIL', ''),
+        github_configured=bool(os.environ.get('GITHUB_TOKEN'))
+    )
+
+
 @admin_bp.route('/upload-scorecard', methods=['POST'])
 @login_required
-@roles_required('super_admin')
+@import_access_required
 def upload_scorecard():
+    redirect_target = url_for('admin.user_management') if session['user'].get('role') in ('super_admin', 'admin') else url_for('admin.import_page')
     if 'file' not in request.files:
         flash("No file selected", "danger")
-        return redirect(url_for('admin.user_management'))
+        return redirect(redirect_target)
     
     file = request.files['file']
     if file.filename == '':
         flash("No file selected", "danger")
-        return redirect(url_for('admin.user_management'))
+        return redirect(redirect_target)
 
     if not file.filename.endswith(('.xlsx', '.xls')):
         flash("Please upload an Excel (.xlsx) file.", "danger")
-        return redirect(url_for('admin.user_management'))
+        return redirect(redirect_target)
 
     upload_path = os.path.join(os.path.dirname(__file__), "..", ".tmp", file.filename)
     os.makedirs(os.path.dirname(upload_path), exist_ok=True)
@@ -206,26 +271,27 @@ def upload_scorecard():
     except Exception as e:
         flash(f"ETL ingestion error: {e}", "danger")
 
-    return redirect(url_for('admin.user_management'))
+    return redirect(redirect_target)
 
 
 @admin_bp.route('/sync-google-sheet', methods=['POST'])
 @login_required
-@roles_required('super_admin')
+@import_access_required
 def sync_google_sheet():
     import requests
+    redirect_target = url_for('admin.user_management') if session['user'].get('role') in ('super_admin', 'admin') else url_for('admin.import_page')
     sheet_url = (request.form.get('sheet_url') or '').strip()
     folder_id = (request.form.get('folder_id') or '').strip()
 
     if not sheet_url and not folder_id:
         flash("Please paste a Google Sheet URL/ID (or provide a Drive Folder ID).", "danger")
-        return redirect(url_for('admin.user_management'))
+        return redirect(redirect_target)
 
     gh_token = os.environ.get('GITHUB_TOKEN', '').strip()
     gh_repo = os.environ.get('GITHUB_REPO', 'mrvenom1989-code/Franchise-Scorecard-KPIs-').strip()
     if not gh_token:
         flash("GITHUB_TOKEN is not configured in Vercel environment variables. You can still trigger the workflow directly from GitHub Actions.", "danger")
-        return redirect(url_for('admin.user_management'))
+        return redirect(redirect_target)
 
     api_url = f"https://api.github.com/repos/{gh_repo}/actions/workflows/sync_scorecard.yml/dispatches"
     headers = {
@@ -251,12 +317,12 @@ def sync_google_sheet():
     except Exception as e:
         flash(f"Error dispatching GitHub sync workflow: {e}", "danger")
 
-    return redirect(url_for('admin.user_management'))
+    return redirect(redirect_target)
 
 
 @admin_bp.route('/sync-status')
 @login_required
-@roles_required('super_admin')
+@import_access_required
 def sync_status():
     import requests
     gh_token = os.environ.get('GITHUB_TOKEN', '').strip()

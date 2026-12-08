@@ -14,14 +14,16 @@
       <a href="{{ url_for('dashboard.index') }}" class="btn btn-secondary">
         <i data-feather="arrow-left"></i> Back to Dashboard
       </a>
+      {% if not import_only %}
       <button class="btn btn-primary" onclick="openCreateUserModal()">
         <i data-feather="user-plus"></i> Provision New User
       </button>
+      {% endif %}
     </div>
   </div>
 
-  {% if current_user.role == 'super_admin' %}
-  <!-- Automated Google Sheet Sync Card (Super Admin Only) -->
+  {% if current_user.role == 'super_admin' or current_can_import %}
+  <!-- Automated Google Sheet Sync Card -->
   <div class="glass-card" style="margin-bottom: 24px; border: 1px solid rgba(6, 182, 212, 0.25);">
     <div class="chart-header">
       <div>
@@ -72,6 +74,7 @@
   </div>
   {% endif %}
 
+  {% if not import_only %}
   <!-- Users List Table -->
   <div class="glass-card table-card">
     <div class="chart-header">
@@ -86,6 +89,7 @@
           <th>Role</th>
           <th>Organization</th>
           <th>Assigned Stores</th>
+          <th>Import Access</th>
           <th>Status</th>
           <th style="text-align: right;">Actions</th>
         </tr>
@@ -114,6 +118,13 @@
             {% endif %}
           </td>
           <td>
+            {% if u.can_import %}
+              <span class="delta-badge delta-positive" style="font-size:0.72rem;">Enabled</span>
+            {% else %}
+              <span style="color: var(--text-dim); font-size: 0.75rem;">—</span>
+            {% endif %}
+          </td>
+          <td>
             <span class="delta-badge {{ 'delta-positive' if u.is_active else 'delta-negative' }}">
               {{ 'Active' if u.is_active else 'Inactive' }}
             </span>
@@ -126,6 +137,7 @@
               data-email="{{ u.email }}"
               data-role="{{ u.role }}"
               data-is-active="{{ 'true' if u.is_active else 'false' }}"
+              data-can-import="{{ 'true' if u.can_import else 'false' }}"
               data-stores="{{ u.assigned_store_numbers | join(',') }}"
               onclick="openEditUserModal(this)">
               <i data-feather="edit-2" style="width: 13px; height: 13px;"></i> Edit
@@ -139,6 +151,7 @@
       </tbody>
     </table>
   </div>
+  {% endif %}
 
 </div>
 
@@ -180,6 +193,15 @@
           <input type="password" name="password" required placeholder="••••••••••••" class="select-control" style="width: 100%;">
         </div>
       </div>
+
+      {% if current_user.role == 'super_admin' %}
+      <div style="margin-bottom: 14px; padding: 10px 12px; background: rgba(6, 182, 212, 0.08); border: 1px solid rgba(6, 182, 212, 0.25); border-radius: var(--radius-md);">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.82rem;font-weight:600;color:var(--text-main);">
+          <input type="checkbox" name="can_import" value="true">
+          Allow Scorecard Import Access (Google Sheet Sync &amp; Upload)
+        </label>
+      </div>
+      {% endif %}
 
       <!-- Super Admin Global Access Banner -->
       <div id="create-super-admin-banner" style="display: none; margin-bottom: 20px; padding: 12px 14px; background: rgba(99, 102, 241, 0.12); border: 1px solid var(--accent-indigo); border-radius: var(--radius-md); font-size: 0.82rem; color: #c7d2fe;">
@@ -267,6 +289,15 @@
         </label>
         <input type="password" name="password" id="edit-password" placeholder="Enter new password to reset" class="select-control" style="width: 100%;">
       </div>
+
+      {% if current_user.role == 'super_admin' %}
+      <div id="edit-can-import-section" style="margin-bottom: 14px; padding: 10px 12px; background: rgba(6, 182, 212, 0.08); border: 1px solid rgba(6, 182, 212, 0.25); border-radius: var(--radius-md);">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.82rem;font-weight:600;color:var(--text-main);">
+          <input type="checkbox" name="can_import" id="edit-can-import" value="true">
+          Allow Scorecard Import Access (Google Sheet Sync &amp; Upload)
+        </label>
+      </div>
+      {% endif %}
 
       <!-- Super Admin Global Access Banner -->
       <div id="edit-super-admin-banner" style="display: none; margin-bottom: 20px; padding: 12px 14px; background: rgba(99, 102, 241, 0.12); border: 1px solid var(--accent-indigo); border-radius: var(--radius-md); font-size: 0.82rem; color: #c7d2fe;">
@@ -366,6 +397,7 @@
     const email = btn.dataset.email;
     const role = btn.dataset.role;
     const isActive = btn.dataset.isActive;
+    const canImport = btn.dataset.canImport === "true";
     const stores = (btn.dataset.stores || "").split(",").filter(Boolean);
 
     document.getElementById('edit-user-id').value = userId;
@@ -374,6 +406,8 @@
     document.getElementById('edit-role').value = role;
     document.getElementById('edit-is-active').value = isActive;
     document.getElementById('edit-password').value = "";
+    const canImportCb = document.getElementById('edit-can-import');
+    if (canImportCb) canImportCb.checked = canImport;
 
     const storeSet = new Set(stores);
     document.querySelectorAll('.edit-store-cb').forEach(cb => {
