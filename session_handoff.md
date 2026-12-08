@@ -4,7 +4,7 @@
 **Repository**: [https://github.com/mrvenom1989-code/Franchise-Scorecard-KPIs-.git](https://github.com/mrvenom1989-code/Franchise-Scorecard-KPIs-.git)  
 **Database**: Dedicated Supabase PostgreSQL Instance: `https://amjzomlovbuwjneqnumv.supabase.co`  
 **Local Port**: `5001`  
-**Date**: October 28, 2026  
+**Date**: December 9, 2026  
 
 ---
 
@@ -220,9 +220,9 @@ Server runs at `http://127.0.0.1:5001`.
 
 | Component | Status | Details |
 | :--- | :--- | :--- |
-| **Git Remote** | Synced | `https://github.com/mrvenom1989-code/Franchise-Scorecard-KPIs-.git` (`main` @ `4d83eaf`) |
-| **Vercel Production** | Live | `https://franchise-scorecard-kp-is-drab.vercel.app/` (HTTP 200 OK, `v=1.5`) |
-| **Supabase PostgreSQL** | Active | `amjzomlovbuwjneqnumv.supabase.co` (85 locations, 788 monthly KPIs, 23 periods) |
+| **Git Remote** | Synced | `https://github.com/mrvenom1989-code/Franchise-Scorecard-KPIs-.git` (`main` @ `e4b4943`) |
+| **Vercel Production** | Live | `https://franchise-scorecard-kp-is-drab.vercel.app/` (HTTP 200 OK) |
+| **Supabase PostgreSQL** | Active | `amjzomlovbuwjneqnumv.supabase.co` (94 locations, 1,328 monthly KPIs, 27 periods; latest: `Dec 26 MTD`) |
 | **Total Activations Rule** | Active | Enforced in ETL, database (110 rows synced), REST API, and frontend |
 | **Tab Nomenclature** | Active | `Activations`, `CPO`, `Repairs` deployed across templates and controllers |
 | **Chart Visibility & Labels** | Active | Glassmorphic pill badge data labels, bright `#e2e8f0` ticks, tri-tone palettes |
@@ -431,9 +431,50 @@ Server runs at `http://127.0.0.1:5001`.
 * **Repository**: [https://github.com/mrvenom1989-code/Franchise-Scorecard-KPIs-.git](https://github.com/mrvenom1989-code/Franchise-Scorecard-KPIs-.git)
 * **Production URL**: [https://franchise-scorecard-kp-is-drab.vercel.app/](https://franchise-scorecard-kp-is-drab.vercel.app/)
 * **Latest Commits**:
+  - `e4b4943`: Add delegated Scorecard Import Access permission (`can_import`) in Admin UI and RBAC
+  - `87209a1`: Extract all MTD projected metrics, add MTD Actual vs Projected EOM toggle, and paginate PostgREST queries past 1,000 rows
+  - `a94d43e`: Add automated Google Sheet export, ingestion, validation, and `/admin` 1-click GitHub Actions sync
+  - `0152f51`: Ingest `Dec 26 MTD` (`2026-12-01` to `2026-12-06`) and `Dec 2025` YoY baselines, update audit and E2E suite
   - `f7a3a9f`: Ingest finalized `Nov 26` Month End scorecard, dynamic MTD pruning, and 100% YoY/actuals audit
   - `2f6a7d4`: Align Growth Velocity MoM and YoY comparisons with selected `period_id`
   - `e890af1`: Add comprehensive E2E dashboard test suite (`scripts/test_dashboard_e2e.py`)
+
+---
+
+## 17. December 2026 MTD Ingestion & Automated Google Sheet Sync (December 8, 2026)
+
+1. **`Dec 26 MTD` & `Dec 2025` YoY Baseline Ingestion (`0152f51`)**:
+   * Ingested `Franchise Scorecard - Week ending EOD 12-06-26.xlsx` adding period `Dec 26 MTD` (`2026-12-01` to `2026-12-06`, `MTD`).
+   * Updated `scripts/ingest_embedded_yoy.py` to sync `Dec 2025` embedded YoY baselines across the network, and updated `scripts/spot_check_nov_data.py` and `scripts/test_dashboard_e2e.py`.
+
+2. **1-Click GitHub Actions Scorecard Sync (`a94d43e`)**:
+   * Added `.github/workflows/sync_scorecard.yml` (`workflow_dispatch` accepting optional `sheet_url`, `folder_id`, and `triggered_by`), `scripts/sync_google_sheet.py`, and `scripts/validate_ingestion.py`.
+   * Added `/admin/sync-google-sheet`, `/admin/upload-scorecard`, and `/admin/sync-status` in `routes/admin.py` with Admin UI controls in `templates/admin.html` so authorized users can trigger and monitor Google Sheet / Drive syncs directly from the dashboard.
+   * Configured workflow secrets in GitHub (`GOOGLE_CREDENTIALS_JSON`, `SUPABASE_URL`, `SUPABASE_KEY`) and `GITHUB_TOKEN` / `GITHUB_REPO` for `workflow_dispatch`.
+
+---
+
+## 18. MTD Actuals + Automatic Growth Velocity Projected EOM & PostgREST Pagination (December 9, 2026)
+
+1. **MTD Projected EOM Presentation**:
+   * Updated `ingest_scorecard.py` (`87209a1`) to extract 16 `Proj`-prefixed MTD run-rate metrics (traffic, gross revenue, sales volume, activations total/new, CPO units/revenue, trade-ins, accessories volume/revenue, protection bundles, OOW & insurance repairs volume/revenue) into `monthly_kpis.raw_extended_metrics['projected']`.
+   * Updated `routes/api.py` (`/api/scorecard-data`, `/api/monthly-trend`, `/api/export-csv`), `templates/dashboard.html`, and `static/js/dashboard.js` so that on `MTD` periods:
+     - **Top KPI cards** (and detail tabs) always display **MTD Actual** numbers, with **Projected** run-rate values shown in small subtext underneath (`Projected: $...`, `| Proj: ...`, `| Proj Trf: ...`).
+     - **Growth Velocity (YoY & MoM)** (including `Revenue YoY` and `Activations YoY` header badges) automatically displays **Projected EOM** data with a clean `Projected` pill next to the Growth Velocity heading (`#matrix-projected-pill`), keeping MoM and YoY comparisons against full prior months apples-to-apples without a manual toggle.
+
+2. **PostgREST 1,000-Row Pagination Fix (`87209a1`)**:
+   * Paginated `monthly_kpis` queries in `routes/api.py` so datasets exceeding PostgREST's 1,000-row default limit (currently **1,328** rows across **27** periods and **94** locations) are never silently truncated.
+
+---
+
+## 19. Delegated Scorecard Import Access (`can_import`) (December 9, 2026)
+
+1. **Supabase `app_metadata`-Backed Permission (`e4b4943`)**:
+   * Added `import_access_required` decorator and `can_import` session flag in `routes/auth.py`, backed by Supabase Auth `app_metadata.can_import` (zero SQL schema migration, tamper-proof, checked live on request).
+   * Added `get_auth_import_map()`, `set_user_import_access()`, and `/admin/import` in `routes/admin.py`; gated `/admin/upload-scorecard`, `/admin/sync-google-sheet`, and `/admin/sync-status` with `@import_access_required`.
+   * Updated `templates/admin.html` (added `Import Access` table column and `can_import` checkboxes in Create/Edit User modals for `super_admin`) and `templates/base.html` (added `Import Scorecard` navbar link for non-admin `can_import` users).
+   * Granted `can_import: true` to `ruchir.patel@gmail.com` (`admin`).
+   * Verified with `scripts/test_dashboard_e2e.py` (**16 passed, 0 failed**) and live Vercel `/login` check (**HTTP 200**).
 
 
 

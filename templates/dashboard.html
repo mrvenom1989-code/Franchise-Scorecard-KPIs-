@@ -78,12 +78,6 @@
         </select>
       </div>
 
-      <!-- MTD Actual vs Projected EOM Switcher (Visible only when viewing MTD with projections) -->
-      <div id="mtd-projection-toggle" class="period-mode-toggle" style="display: none; border-color: rgba(245, 158, 11, 0.35);" title="Switch between actual MTD progress and Projected End-of-Month pace">
-        <button type="button" id="btn-mtd-actual" class="btn-period-mode active" onclick="setMtdViewMode('actual')">MTD Actual</button>
-        <button type="button" id="btn-mtd-projected" class="btn-period-mode" onclick="setMtdViewMode('projected')">Projected EOM</button>
-      </div>
-
       <!-- Custom Range Selector (From -> To) -->
       <div id="range-period-container" style="display: none; align-items: center; gap: 6px; flex-wrap: wrap;">
         <span style="font-size: 0.75rem; font-weight: 600; color: var(--text-muted);">From:</span>
@@ -250,6 +244,7 @@
           <h3 class="chart-title" style="display: flex; align-items: center; gap: 8px;">
             <i data-feather="trending-up" style="color: var(--accent-emerald); width: 18px; height: 18px;"></i>
             Growth Velocity: Year-on-Year (YoY) & Month-on-Month (MoM)
+            <span id="matrix-projected-pill" class="role-pill" style="display: none; margin-left: 8px; font-size: 0.7rem; background: rgba(245, 158, 11, 0.14); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); padding: 2px 8px;">Projected</span>
           </h3>
           <span style="font-size: 0.75rem; color: var(--text-dim);">
             Active Period (<span id="matrix-curr-lbl" style="color: var(--accent-cyan); font-weight: 600;">Oct 26 MTD</span>) vs Prior Month (<span id="matrix-mom-lbl" style="color: var(--accent-purple);">Sept 26</span>) & Prior Year (<span id="matrix-yoy-lbl" style="color: var(--accent-amber);">Oct 2025</span>)

@@ -423,6 +423,35 @@ This document records architectural insights, data anomalies, API quirks, and te
 ### Automated Flask `test_client()` Session Requirements
 *   **Testing Note**: `routes/auth.py` populates `session['user']['location_ids']` at login for non-`super_admin` roles, and `routes/api.py` passes `user['id']` to PostgreSQL UUID queries for `portfolio_benchmark`. In automated `test_client()` suites (`scripts/test_dashboard_e2e.py`), always seed `sess['user']` with a real UUID `id` and the user's `location_ids` list from `user_location_access` so benchmark and RBAC assertions match production behavior accurately.
 
+---
+
+## 21. PostgREST 1,000-Row Default Pagination Cap
+
+*   **The Issue**: Once `monthly_kpis` grew past 1,000 records (1,328 rows across 27 periods and 94 stores), unpaginated Supabase `.select()` queries silently capped results at 1,000 rows, omitting records in multi-month `/api/scorecard-data` and `/api/monthly-trend` aggregations.
+*   **The Fix**: Paginate `monthly_kpis` queries in `routes/api.py` using `.range(offset, offset + page_size - 1)` in a loop until a page returns fewer than `page_size` rows.
+
+---
+
+## 22. MTD Projected (`Proj`-Prefixed) Metrics Without Schema Migrations
+
+*   **The Problem**: Mid-month corporate scorecards (`MTD`) include `Proj`-prefixed run-rate columns (`Proj Total GrRev`, `Proj Vol`, `Proj Traffic Vol`, etc.) alongside MTD actuals. Adding 15+ new top-level SQL columns would require schema migrations and backfill scripts. Furthermore, comparing partial MTD actuals (e.g., 6 days) against full prior months in MoM/YoY Growth Velocity produces misleading -80% to -95% drops.
+*   **The Solution**: Extract all 16 projected metrics during ingestion (`ingest_scorecard.py`) into the existing `monthly_kpis.raw_extended_metrics['projected']` JSONB field, and compute both actual and projected MoM/YoY deltas in `routes/api.py`. In the UI (`templates/dashboard.html`, `static/js/dashboard.js`), top KPI cards display **Actual MTD** with **Projected** subtext underneath, while **Growth Velocity** automatically renders **Projected EOM** values, projected YoY header badges, and a single `Projected` pill in the section header for `MTD` periods without requiring a mode toggle.
+
+---
+
+## 23. Delegated Feature Permissions via Supabase Auth `app_metadata`
+
+*   **The Pattern**: When adding a granular, cross-role permission such as Scorecard Import Access (`can_import`) that a `super_admin` can grant to specific `admin` or non-admin users:
+    1. Store `can_import` in Supabase Auth `app_metadata` rather than modifying `user_profiles` SQL schemas (`app_metadata` is server-managed and cannot be tampered with by clients, unlike `user_metadata`).
+    2. Check `app_metadata` live in the `@import_access_required` decorator and admin user table (`routes/admin.py`, `routes/auth.py`) so granting or revoking access takes effect immediately on refresh without forcing the user to log out and back in.
+
+---
+
+## 24. Offloading Heavy Excel Syncs from Vercel to GitHub Actions
+
+*   **The Architecture**: Because Vercel Serverless enforces a 4.5 MB request payload limit and short function timeouts, `/admin` (`routes/admin.py`) acts as a lightweight orchestrator that triggers `.github/workflows/sync_scorecard.yml` via GitHub `workflow_dispatch` (`GITHUB_TOKEN`) and polls `/admin/sync-status`.
+*   **Deterministic Pipeline**: GitHub Actions executes `scripts/sync_google_sheet.py` (Google Drive/Sheets export using `GOOGLE_CREDENTIALS_JSON` $\rightarrow$ `ingest_scorecard.py` $\rightarrow$ `scripts/ingest_embedded_yoy.py` $\rightarrow$ `scripts/validate_ingestion.py` $\rightarrow$ `scripts/test_dashboard_e2e.py`), ensuring every automated import is validated before completion.
+
 
 
 
