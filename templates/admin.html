@@ -21,19 +21,52 @@
   </div>
 
   {% if current_user.role == 'super_admin' %}
-  <!-- Scorecard Upload Card (Super Admin Only) -->
+  <!-- Automated Google Sheet Sync Card (Super Admin Only) -->
+  <div class="glass-card" style="margin-bottom: 24px; border: 1px solid rgba(6, 182, 212, 0.25);">
+    <div class="chart-header">
+      <div>
+        <h3 class="chart-title">Sync Scorecard from Google Sheet (Automated Pipeline)</h3>
+        <p style="color: var(--text-dim); font-size: 0.82rem;">
+          Paste the weekly corporate Google Sheet URL. Exports the complete workbook, ingests all tabs + YoY baselines, runs spot-check validation, and executes the 16-check E2E suite.
+        </p>
+        {% if service_account_email %}
+        <p style="color: var(--accent-cyan); font-size: 0.78rem; margin-top: 4px;">
+          Share new sheets with Service Account: <code>{{ service_account_email }}</code>
+        </p>
+        {% endif %}
+      </div>
+      <a href="https://github.com/{{ github_repo }}/actions/workflows/sync_scorecard.yml" target="_blank" class="btn btn-secondary" style="font-size: 0.75rem; padding: 6px 12px;">
+        <i data-feather="external-link" style="width: 13px; height: 13px;"></i> GitHub Actions
+      </a>
+    </div>
+    <form action="{{ url_for('admin.sync_google_sheet') }}" method="POST" style="display: flex; gap: 12px; align-items: center; margin-top: 14px; flex-wrap: wrap;">
+      <input type="text" name="sheet_url" placeholder="https://docs.google.com/spreadsheets/d/..." required class="select-control" style="flex: 1; min-width: 280px;">
+      <button type="submit" class="btn btn-primary" {% if not github_configured %}title="Set GITHUB_TOKEN in Vercel env vars to enable 1-click dispatch"{% endif %}>
+        <i data-feather="refresh-cw"></i> Sync & Validate Scorecard
+      </button>
+    </form>
+    <div id="sync-runs-container" style="margin-top: 12px; font-size: 0.78rem; color: var(--text-muted);">
+      {% if not github_configured %}
+      <span style="color: var(--accent-amber);">Note: Configure <code>GITHUB_TOKEN</code> in Vercel environment variables to trigger & monitor runs from this page.</span>
+      {% else %}
+      <span id="sync-runs-status">Loading recent sync runs...</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Scorecard Upload Card (Super Admin Only - Local Small Files) -->
   <div class="glass-card" style="margin-bottom: 24px;">
     <div class="chart-header">
       <div>
-        <h3 class="chart-title">Upload New Scorecard (.xlsx)</h3>
-        <p style="color: var(--text-dim); font-size: 0.82rem;">Upload the latest weekly or monthly Mobile Klinik Excel scorecard. Data is normalized and updated in-place.</p>
+        <h3 class="chart-title">Upload Local Scorecard (.xlsx)</h3>
+        <p style="color: var(--text-dim); font-size: 0.82rem;">Direct upload for small files (&lt;4.5 MB). For full multi-sheet corporate workbooks, use Google Sheet Sync above.</p>
       </div>
       <i data-feather="upload-cloud" style="color: var(--accent-indigo);"></i>
     </div>
     <form action="{{ url_for('admin.upload_scorecard') }}" method="POST" enctype="multipart/form-data" style="display: flex; gap: 12px; align-items: center; margin-top: 14px;">
       <input type="file" name="file" accept=".xlsx,.xls" required class="select-control" style="flex: 1;">
-      <button type="submit" class="btn btn-primary">
-        <i data-feather="check"></i> Ingest & Process Scorecard
+      <button type="submit" class="btn btn-secondary">
+        <i data-feather="check"></i> Ingest Local File
       </button>
     </form>
   </div>
@@ -385,5 +418,31 @@
       }
     });
   }
+
+  async function loadSyncRuns() {
+    const statusEl = document.getElementById('sync-runs-status');
+    if (!statusEl) return;
+    try {
+      const res = await fetch('/admin/sync-status');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data.configured) return;
+      const runs = data.runs || [];
+      if (runs.length === 0) {
+        statusEl.innerText = 'No automated Google Sheet sync runs recorded yet.';
+        return;
+      }
+      statusEl.innerHTML = '<strong>Recent Sync Runs:</strong> ' + runs.map(r => {
+        const badge = r.conclusion === 'success' ? 'delta-positive'
+          : (r.conclusion === 'failure' ? 'delta-negative' : 'neutral');
+        const label = r.conclusion ? r.conclusion.toUpperCase() : r.status.toUpperCase();
+        const dt = r.created_at ? new Date(r.created_at).toLocaleString() : '';
+        return `<a href="${r.html_url}" target="_blank" class="delta-badge ${badge}" style="margin-left:6px;text-decoration:none;">${label} (${dt})</a>`;
+      }).join('');
+    } catch (e) {
+      statusEl.innerText = 'Unable to load sync run status.';
+    }
+  }
+  document.addEventListener('DOMContentLoaded', loadSyncRuns);
 </script>
 {% endblock %}

@@ -1,5 +1,7 @@
 import os
 import sys
+import re
+import argparse
 import openpyxl
 from dotenv import load_dotenv
 
@@ -8,116 +10,67 @@ load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 sys.path.insert(0, BASE_DIR)
 from config import supabase
-from ingest_scorecard import normalize_store_name, extract_store_num, clean_num
+from ingest_scorecard import normalize_store_name, extract_store_num, clean_num, find_header_row
 
-EXCEL_PATH = os.path.join(BASE_DIR, "Franchise Scorecard - Week ending EOD 12-06-26.xlsx")
+DEFAULT_EXCEL_PATH = os.path.join(BASE_DIR, "Franchise Scorecard - Week ending EOD 12-06-26.xlsx")
 
-# Configuration for extracting embedded YoY (2025) data from 2026 sheets
-YOY_CONFIGS = [
-    {
-        "source_sheet": "Sept 26",
-        "target_period_label": "Sept 2025",
-        "header_row_idx": 7, # 0-indexed (row 8)
-        "start_row_idx": 8,  # 0-indexed (row 9)
-        "store_num_idx": 0,
-        "store_name_idx": 1,
-        "cols": {
-            "rev": 20,       # YoY Total Gross Revenue
-            "sales": 19,     # YoY Total Sales
-            "traffic": 7,    # Total Traffic YoY
-            "act_new": 51,   # Total New Activation
-            "act_mig": 57,   # Migrations
-            "cpo_u": 76,     # YoY CPO Units
-            "cpo_r": 78,     # YoY CPO Rev
-            "acc_u": 93,     # YoY Accessory Volume
-            "acc_r": 94,     # YOY Accessory Revenue
-            "bundle": 100,   # YoY Protection Bundle
-            "rep_oow_u": 112,# YoY OOW # Repairs
-            "rep_oow_r": 113,# YoY OOW Revenue
-            "rep_ins_u": 124,# YoY Insurance Volume
-            "rep_ins_r": 125 # YoY Insurance Revenue
-        }
-    },
-    {
-        "source_sheet": "Oct 26",
-        "target_period_label": "Oct 2025",
-        "header_row_idx": 4, # 0-indexed (row 5)
-        "start_row_idx": 5,  # 0-indexed (row 6)
-        "store_num_idx": 2,
-        "store_name_idx": 3,
-        "cols": {
-            "rev": 22,       # YoY Total GroRev
-            "sales": 21,     # YoY Total Sales
-            "traffic": 9,    # Traffic YoY
-            "act_new": 53,   # New Act YoY
-            "act_mig": 59,   # Migrations
-            "cpo_u": 72,     # YoY CPO Units
-            "cpo_r": 74,     # YoY CPO Rev
-            "acc_u": 92,     # YoY Accessory Volume
-            "acc_r": 93,     # YOY Accessory Revenue
-            "bundle": 99,    # YoY Protection Bundle
-            "rep_oow_u": 108,# YoY WI # Repairs
-            "rep_oow_r": 109,# YoY WI Revenue
-            "rep_ins_u": 119,# YoY Insurance Volume
-            "rep_ins_r": 120 # YoY Insurance Revenue
-        }
-    },
-    {
-        "source_sheet": "Nov 26",
-        "target_period_label": "Nov 25",
-        "header_row_idx": 4, # 0-indexed (row 5)
-        "start_row_idx": 5,  # 0-indexed (row 6)
-        "store_num_idx": 0,
-        "store_name_idx": 1,
-        "cols": {
-            "rev": 21,       # YoY Total GroRev
-            "sales": 20,     # YoY Sales Vol
-            "traffic": 8,    # Traffic Vol YoY
-            "act_new": 63,   # New Act YoY
-            "act_mig": 73,   # Total Mig YoY
-            "cpo_u": 99,     # YoY CPO Units
-            "cpo_r": 101,    # YoY CPO Rev
-            "acc_u": 116,    # YoY Acc Vol
-            "acc_r": 117,    # YOY Acc Rev
-            "bundle": 123,   # YoY Protection Bundle
-            "rep_oow_u": 133,# YoY WI # Repairs
-            "rep_oow_r": 134,# YoY WI Revenue
-            "rep_ins_u": 145,# Part/Ins Vol YoY
-            "rep_ins_r": 146 # Part/Ins Rev YoY
-        }
-    },
-    {
-        "source_sheet": "Dec 26 MTD",
-        "target_period_label": "Dec 2025",
-        "header_row_idx": 4, # 0-indexed (row 5)
-        "start_row_idx": 5,  # 0-indexed (row 6)
-        "store_num_idx": 0,
-        "store_name_idx": 1,
-        "cols": {
-            "rev": 24,       # YoY Total GroRev
-            "sales": 23,     # YoY Sales Vol
-            "traffic": 9,    # Traffic Vol YoY
-            "act_new": 68,   # New Act YoY
-            "act_mig": 78,   # Total Mig YoY
-            "cpo_u": 108,    # YoY CPO Units
-            "cpo_r": 110,    # YoY CPO Rev
-            "acc_u": 128,    # YoY Acc Vol
-            "acc_r": 129,    # YOY Acc Rev
-            "bundle": 136,   # YoY Protection Bundle
-            "rep_oow_u": 148,# YoY WI # Repairs
-            "rep_oow_r": 149,# YoY WI Revenue
-            "rep_ins_u": 162,# Part/Ins Vol YoY
-            "rep_ins_r": 163 # Part/Ins Rev YoY
-        }
-    }
+# Map 2026 scorecard sheet prefixes -> target 2025 prior-year period label in Supabase
+SHEET_TO_PRIOR_PERIOD = [
+    ("Sept 26", "Sept 2025"),
+    ("Oct 26", "Oct 2025"),
+    ("Nov 26", "Nov 25"),
+    ("Dec 26", "Dec 2025"),
 ]
 
-def run_embedded_yoy_ingestion():
+
+def find_yoy_columns(ws, header_r):
+    """Dynamically locate store ID/name columns and all embedded YoY baseline columns."""
+    h_row = next(ws.iter_rows(min_row=header_r, max_row=header_r, values_only=True), ())
+
+    def find_col(*patterns, min_col=0, max_col=999):
+        for pat in patterns:
+            rx = re.compile(pat, re.I)
+            for idx, val in enumerate(h_row):
+                if idx < min_col or idx > max_col or val is None:
+                    continue
+                if rx.search(str(val).strip()):
+                    return idx
+        return None
+
+    store_num_idx = find_col(r'^mk store #$', r'store #')
+    store_name_idx = find_col(r'^location$', r'location')
+    if store_num_idx is None:
+        store_num_idx = 0
+    if store_name_idx is None:
+        store_name_idx = store_num_idx + 1
+
+    cols = {
+        "rev": find_col(r'^yoy total gro?rev$', r'^yoy total gross revenue$'),
+        "sales": find_col(r'^yoy sales vol$', r'^yoy total sales$'),
+        "traffic": find_col(r'^traffic( vol)? yoy$', r'^total traffic yoy$'),
+        "act_new": find_col(r'^new act yoy$', r'^total new activation$'),
+        "act_mig": find_col(r'^total mig yoy$', r'^migrations$', min_col=45),
+        "cpo_u": find_col(r'^yoy cpo units$'),
+        "cpo_r": find_col(r'^yoy cpo rev$'),
+        "acc_u": find_col(r'^yoy acc(essory)? vol(ume)?$'),
+        "acc_r": find_col(r'^yoy acc(essory)? rev(enue)?$'),
+        "bundle": find_col(r'^yoy protection bundle$'),
+        "rep_oow_u": find_col(r'^yoy (wi|oow) # repairs$'),
+        "rep_oow_r": find_col(r'^yoy (wi|oow) revenue$'),
+        "rep_ins_u": find_col(r'^part/ins vol yoy$', r'^yoy insurance volume$'),
+        "rep_ins_r": find_col(r'^part/ins rev yoy$', r'^yoy insurance revenue$'),
+    }
+    return store_num_idx, store_name_idx, cols
+
+
+def run_embedded_yoy_ingestion(excel_path=DEFAULT_EXCEL_PATH):
     print("=" * 65)
     print("INGESTING EMBEDDED 2025 YoY HISTORICAL BASELINE")
     print("=" * 65)
 
-    # 1. Fetch periods and locations
+    if not os.path.exists(excel_path):
+        raise FileNotFoundError(f"Excel file not found: {excel_path}")
+
     periods = {p['label']: p for p in supabase.table('scorecard_periods').select('*').execute().data}
     locations_list = supabase.table('locations').select('*').execute().data
     num_to_loc = {l['store_number']: l for l in locations_list if l.get('store_number')}
@@ -125,38 +78,54 @@ def run_embedded_yoy_ingestion():
     for l in locations_list:
         n1 = normalize_store_name(l.get('name'))
         n2 = normalize_store_name(l.get('short_name'))
-        if n1: name_to_loc[n1] = l
-        if n2: name_to_loc[n2] = l
+        if n1:
+            name_to_loc[n1] = l
+        if n2:
+            name_to_loc[n2] = l
 
     print(f"Loaded {len(locations_list)} locations and {len(periods)} periods from Supabase.\n")
-
-    print(f"Loading workbook: {EXCEL_PATH}...")
-    wb = openpyxl.load_workbook(EXCEL_PATH, data_only=True, read_only=True)
+    print(f"Loading workbook: {excel_path}...")
+    wb = openpyxl.load_workbook(excel_path, data_only=True, read_only=True)
 
     total_upserted = 0
 
-    for cfg in YOY_CONFIGS:
-        sheet_name = cfg["source_sheet"]
-        target_label = cfg["target_period_label"]
+    for prefix, target_label in SHEET_TO_PRIOR_PERIOD:
+        # Prefer finalized sheet (e.g. 'Nov 26') over MTD ('Nov 26 MTD') if both exist
+        sheet_name = None
+        if prefix in wb.sheetnames:
+            sheet_name = prefix
+        elif f"{prefix} MTD" in wb.sheetnames:
+            sheet_name = f"{prefix} MTD"
+        else:
+            continue
+
         period = periods.get(target_label)
         if not period:
-            print(f"[ERROR] Target period '{target_label}' not found in database!")
+            print(f"[WARN] Target period '{target_label}' not found in database, skipping.")
             continue
 
         target_period_id = period['id']
         ws = wb[sheet_name]
-        rows = list(ws.iter_rows(values_only=True))
-        c_map = cfg["cols"]
+        header_r, _ = find_header_row(ws)
+        if not header_r:
+            print(f"[WARN] Header row not found in '{sheet_name}', skipping.")
+            continue
 
+        store_num_idx, store_name_idx, c_map = find_yoy_columns(ws, header_r)
+        if c_map.get("rev") is None:
+            print(f"[WARN] YoY Revenue column not found in '{sheet_name}', skipping.")
+            continue
+
+        rows = list(ws.iter_rows(values_only=True))
         print(f"\nProcessing sheet '{sheet_name}' -> target period '{target_label}' ({target_period_id})...")
 
         records_to_upsert = []
         tot_rev = 0.0
 
-        for r_idx in range(cfg["start_row_idx"], len(rows)):
+        for r_idx in range(header_r, len(rows)):
             r = rows[r_idx]
-            raw_s = r[cfg["store_num_idx"]]
-            raw_n = r[cfg["store_name_idx"]]
+            raw_s = r[store_num_idx] if store_num_idx < len(r) else None
+            raw_n = r[store_name_idx] if store_name_idx < len(r) else None
 
             if raw_s is None and raw_n is None:
                 continue
@@ -165,7 +134,6 @@ def run_embedded_yoy_ingestion():
             if str(raw_n).strip().upper() in ['AVG', 'TOTAL', 'SUBTOTAL', '']:
                 continue
 
-            # Identify location
             st_num = extract_store_num(raw_s)
             st_name = str(raw_n or "").strip()
             norm_n = normalize_store_name(st_name)
@@ -177,10 +145,8 @@ def run_embedded_yoy_ingestion():
                 loc = num_to_loc[st_num]
 
             if not loc:
-                print(f"  [WARN] Store not matched: raw_num={raw_s}, raw_name={raw_n}")
                 continue
 
-            # Extract YoY values
             def get_v(col_k, def_v=0.0):
                 c_idx = c_map.get(col_k)
                 if c_idx is None or c_idx >= len(r):
@@ -203,14 +169,13 @@ def run_embedded_yoy_ingestion():
             ins_u = int(get_v("rep_ins_u", 0))
             ins_r = get_v("rep_ins_r", 0.0)
 
-            # Skip rows where there is absolutely no YoY data recorded (e.g. all zeros/nulls)
             if rev == 0 and sales == 0 and traffic == 0 and act_tot == 0 and cpo_u == 0:
                 continue
 
             asp = round(rev / sales, 2) if sales > 0 else 0.0
             tot_rev += rev
 
-            record = {
+            records_to_upsert.append({
                 "location_id": loc["id"],
                 "period_id": target_period_id,
                 "gross_revenue_actual": round(rev, 2),
@@ -234,23 +199,18 @@ def run_embedded_yoy_ingestion():
                 "protection_bundles_volume": bundle,
                 "foot_traffic_total": traffic,
                 "conversion_rate_pct": round((sales / traffic * 100), 2) if traffic > 0 else 0.0
-            }
-            records_to_upsert.append(record)
+            })
 
         print(f"  Extracted {len(records_to_upsert)} valid store records for {target_label} | Total Revenue: ${tot_rev:,.2f}")
 
-        # Batch upsert in chunks of 50
         BATCH_SIZE = 50
         for i in range(0, len(records_to_upsert), BATCH_SIZE):
             chunk = records_to_upsert[i:i + BATCH_SIZE]
-            try:
-                ups = supabase.table("monthly_kpis").upsert(
-                    chunk,
-                    on_conflict="location_id,period_id"
-                ).execute()
-                total_upserted += len(chunk)
-            except Exception as e:
-                print(f"  [ERROR] Upserting batch {i//BATCH_SIZE + 1}: {e}")
+            supabase.table("monthly_kpis").upsert(
+                chunk,
+                on_conflict="location_id,period_id"
+            ).execute()
+            total_upserted += len(chunk)
 
         print(f"  Successfully upserted {len(records_to_upsert)} records into {target_label}.")
 
@@ -258,6 +218,9 @@ def run_embedded_yoy_ingestion():
     print(f"ALL EMBEDDED YoY BASELINE DATA INGESTED ({total_upserted} records)")
     print("=" * 65)
 
-if __name__ == "__main__":
-    run_embedded_yoy_ingestion()
 
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Ingest embedded 2025 YoY baselines from Scorecard Excel")
+    parser.add_argument("--file", default=DEFAULT_EXCEL_PATH, help="Path to Scorecard .xlsx file")
+    args = parser.parse_args()
+    run_embedded_yoy_ingestion(args.file)

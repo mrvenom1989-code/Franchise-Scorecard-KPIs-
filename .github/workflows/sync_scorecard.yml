@@ -1,0 +1,53 @@
+name: Sync Franchise Scorecard from Google Sheet
+
+on:
+  workflow_dispatch:
+    inputs:
+      sheet_url:
+        description: "Google Sheet URL or File ID (leave blank to auto-pick newest from DRIVE_FOLDER_ID)"
+        required: false
+        default: ""
+      folder_id:
+        description: "Optional Google Drive Folder ID override"
+        required: false
+        default: ""
+      triggered_by:
+        description: "Triggered by user"
+        required: false
+        default: "github-ui"
+
+  # Optional: Uncomment below to auto-sync every Monday at 13:00 UTC from a shared DRIVE_FOLDER_ID secret
+  # schedule:
+  #   - cron: "0 13 * * 1"
+
+jobs:
+  sync-and-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt google-auth
+
+      - name: Export Google Sheet, Ingest, Validate & Run E2E Tests
+        env:
+          GOOGLE_CREDENTIALS_JSON: ${{ secrets.GOOGLE_CREDENTIALS_JSON }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          FLASK_SECRET_KEY: ${{ secrets.FLASK_SECRET_KEY || 'ci_validation_secret_key' }}
+          SHEET_URL: ${{ github.event.inputs.sheet_url }}
+          DRIVE_FOLDER_ID: ${{ github.event.inputs.folder_id || secrets.DRIVE_FOLDER_ID }}
+        run: |
+          echo "Triggered by: ${{ github.event.inputs.triggered_by || 'schedule' }}"
+          python scripts/sync_google_sheet.py

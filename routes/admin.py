@@ -54,11 +54,18 @@ def user_management():
             if acc.get('locations') and acc['locations'].get('store_number') is not None
         ]
 
+    github_repo = os.environ.get('GITHUB_REPO', 'mrvenom1989-code/Franchise-Scorecard-KPIs-')
+    service_account_email = os.environ.get('GOOGLE_SERVICE_ACCOUNT_EMAIL', '')
+    github_configured = bool(os.environ.get('GITHUB_TOKEN'))
+
     return render_template(
         'admin.html',
         current_user=current_user,
         users=users,
-        assignable_locations=assignable_locations
+        assignable_locations=assignable_locations,
+        github_repo=github_repo,
+        service_account_email=service_account_email,
+        github_configured=github_configured
     )
 
 @admin_bp.route('/users/create', methods=['POST'])
@@ -200,3 +207,85 @@ def upload_scorecard():
         flash(f"ETL ingestion error: {e}", "danger")
 
     return redirect(url_for('admin.user_management'))
+
+
+@admin_bp.route('/sync-google-sheet', methods=['POST'])
+@login_required
+@roles_required('super_admin')
+def sync_google_sheet():
+    import requests
+    sheet_url = (request.form.get('sheet_url') or '').strip()
+    folder_id = (request.form.get('folder_id') or '').strip()
+
+    if not sheet_url and not folder_id:
+        flash("Please paste a Google Sheet URL/ID (or provide a Drive Folder ID).", "danger")
+        return redirect(url_for('admin.user_management'))
+
+    gh_token = os.environ.get('GITHUB_TOKEN', '').strip()
+    gh_repo = os.environ.get('GITHUB_REPO', 'mrvenom1989-code/Franchise-Scorecard-KPIs-').strip()
+    if not gh_token:
+        flash("GITHUB_TOKEN is not configured in Vercel environment variables. You can still trigger the workflow directly from GitHub Actions.", "danger")
+        return redirect(url_for('admin.user_management'))
+
+    api_url = f"https://api.github.com/repos/{gh_repo}/actions/workflows/sync_scorecard.yml/dispatches"
+    headers = {
+        "Authorization": f"Bearer {gh_token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    payload = {
+        "ref": "main",
+        "inputs": {
+            "sheet_url": sheet_url,
+            "folder_id": folder_id,
+            "triggered_by": session['user'].get('email', 'admin-ui')
+        }
+    }
+
+    try:
+        resp = requests.post(api_url, headers=headers, json=payload, timeout=15)
+        if resp.status_code == 204:
+            flash("Google Sheet sync & validation pipeline started! Check Recent Sync Runs below for live progress.", "success")
+        else:
+            flash(f"Failed to trigger GitHub workflow ({resp.status_code}): {resp.text[:200]}", "danger")
+    except Exception as e:
+        flash(f"Error dispatching GitHub sync workflow: {e}", "danger")
+
+    return redirect(url_for('admin.user_management'))
+
+
+@admin_bp.route('/sync-status')
+@login_required
+@roles_required('super_admin')
+def sync_status():
+    import requests
+    gh_token = os.environ.get('GITHUB_TOKEN', '').strip()
+    gh_repo = os.environ.get('GITHUB_REPO', 'mrvenom1989-code/Franchise-Scorecard-KPIs-').strip()
+    if not gh_token:
+        return jsonify({"configured": False, "runs": []})
+
+    api_url = f"https://api.github.com/repos/{gh_repo}/actions/workflows/sync_scorecard.yml/runs?per_page=5"
+    headers = {
+        "Authorization": f"Bearer {gh_token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    try:
+        resp = requests.get(api_url, headers=headers, timeout=10)
+        if resp.status_code != 200:
+            return jsonify({"configured": True, "error": f"GitHub API {resp.status_code}", "runs": []})
+        raw_runs = resp.json().get("workflow_runs", [])
+        runs = [
+            {
+                "id": r.get("id"),
+                "status": r.get("status"),
+                "conclusion": r.get("conclusion"),
+                "created_at": r.get("created_at"),
+                "html_url": r.get("html_url"),
+                "actor": (r.get("triggering_actor") or {}).get("login", "manual"),
+            }
+            for r in raw_runs
+        ]
+        return jsonify({"configured": True, "runs": runs})
+    except Exception as e:
+        return jsonify({"configured": True, "error": str(e), "runs": []})
