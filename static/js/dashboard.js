@@ -11,6 +11,36 @@ if (window.ChartDataLabels) {
 let charts = {};
 let currentScorecardData = null;
 let currentBenchmarkMode = "regional"; // 'regional', 'global', 'portfolio', 'compare_all'
+
+function getThemePalette() {
+  const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+  return {
+    tick: isDark ? "#e2e8f0" : "#334155",
+    grid: isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(15, 23, 42, 0.08)",
+    radarRef: isDark ? "rgba(255,255,255,0.3)" : "rgba(71, 85, 105, 0.45)",
+  };
+}
+
+window.addEventListener("mk-theme-changed", () => {
+  if (currentScorecardData) {
+    updateExecutiveTab(currentScorecardData);
+    updateActivationsTab(currentScorecardData);
+    updateCpoTab(currentScorecardData);
+    updateRepairsTab(currentScorecardData);
+    updateAccessoriesTab(currentScorecardData);
+    updateTrafficTab(currentScorecardData);
+  }
+  if (monthlyTrendsData) {
+    const t = monthlyTrendsData;
+    renderExecRevenueTrendChart(t.trend || []);
+    renderMonthlyActivationsChart(t.trend || []);
+    renderMonthlyCpoChart(t.trend || []);
+    renderMonthlyRepairsChart(t.trend || []);
+    renderMonthlyAccessoriesChart(t.trend || []);
+    renderMonthlyBundlesChart(t.trend || []);
+    renderMonthlyTrafficChart(t.trend || []);
+  }
+});
 let chartModes = {
   revenue: "timeline",
   activations: "timeline",
@@ -354,12 +384,12 @@ function renderRevenueMixChart(s) {
       },
       scales: {
         y: {
-          grid: { color: "rgba(255, 255, 255, 0.08)" },
-          ticks: { color: "#e2e8f0", font: { weight: "600", size: 11 }, callback: v => "$" + (v / 1000) + "k" }
+          grid: { color: getThemePalette().grid },
+          ticks: { color: getThemePalette().tick, font: { weight: "600", size: 11 }, callback: v => "$" + (v / 1000) + "k" }
         },
         x: {
           grid: { display: false },
-          ticks: { color: "#e2e8f0", font: { weight: "600", size: 11 } }
+          ticks: { color: getThemePalette().tick, font: { weight: "600", size: 11 } }
         }
       }
     }
@@ -434,7 +464,7 @@ function renderBenchmarkRadarChart(s, modeOrBm, data) {
       {
         label: "Global Baseline (100%)",
         data: [100, 100, 100, 100, 100],
-        borderColor: "rgba(255,255,255,0.3)",
+        borderColor: getThemePalette().radarRef,
         borderDash: [4, 4],
         backgroundColor: "rgba(255,255,255,0.02)",
         pointBackgroundColor: "rgba(255,255,255,0.5)",
@@ -476,7 +506,7 @@ function renderBenchmarkRadarChart(s, modeOrBm, data) {
       {
         label: baselineName,
         data: [100, 100, 100, 100, 100],
-        borderColor: "rgba(255,255,255,0.3)",
+        borderColor: getThemePalette().radarRef,
         borderDash: [4, 4],
         backgroundColor: "rgba(255,255,255,0.03)",
         pointBackgroundColor: "rgba(255,255,255,0.5)",
@@ -496,14 +526,14 @@ function renderBenchmarkRadarChart(s, modeOrBm, data) {
       maintainAspectRatio: false,
       scales: {
         r: {
-          grid: { color: "rgba(255, 255, 255, 0.08)" },
-          angleLines: { color: "rgba(255, 255, 255, 0.08)" },
+          grid: { color: getThemePalette().grid },
+          angleLines: { color: getThemePalette().grid },
           ticks: { display: false },
-          pointLabels: { color: "#e2e8f0", font: { family: "'Plus Jakarta Sans', sans-serif", size: 11, weight: "600" } }
+          pointLabels: { color: getThemePalette().tick, font: { family: "'Plus Jakarta Sans', sans-serif", size: 11, weight: "600" } }
         }
       },
       plugins: {
-        legend: { labels: { color: "#e2e8f0", font: { family: "'Plus Jakarta Sans', sans-serif", size: 12, weight: "600" } } },
+        legend: { labels: { color: getThemePalette().tick, font: { family: "'Plus Jakarta Sans', sans-serif", size: 12, weight: "600" } } },
         datalabels: {
           display: true,
           color: ctx => ctx.datasetIndex === 0 ? "#818cf8" : "transparent",
@@ -554,7 +584,7 @@ function renderLeaderboardTable(stores) {
       <td style="text-align: center;">${rankBadge}</td>
       <td><strong>#${st.store_number}</strong></td>
       <td><strong>${st.name}</strong></td>
-      <td><span class="role-pill" style="background:rgba(255,255,255,0.05);">${st.region}</span></td>
+      <td><span class="role-pill" style="background:var(--surface-subtle);">${st.region}</span></td>
       <td><span style="color:#10b981;font-weight:600;">${formatCurrency(st.revenue)}</span></td>
       <td>${formatNumber(st.sales_volume)}</td>
       <td><span style="color:#a855f7;font-weight:600;">${st.activations}</span></td>
@@ -616,7 +646,7 @@ function updateActivationsTab(data) {
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-        legend: { position: "bottom", labels: { color: "#e2e8f0", font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 } } },
+        legend: { position: "bottom", labels: { color: getThemePalette().tick, font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 } } },
         datalabels: {
           display: true,
           color: "#ffffff",
@@ -693,7 +723,7 @@ function updateRepairsTab(data) {
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-        legend: { position: "bottom", labels: { color: "#e2e8f0", font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 } } },
+        legend: { position: "bottom", labels: { color: getThemePalette().tick, font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 } } },
         datalabels: {
           display: true,
           color: "#ffffff",
@@ -797,7 +827,7 @@ function updateBenchmarkTab(data) {
       maintainAspectRatio: false,
       layout: { padding: { top: 32 } },
       plugins: {
-        legend: { labels: { color: "#e2e8f0", font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 } } },
+        legend: { labels: { color: getThemePalette().tick, font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 } } },
         datalabels: {
           display: true,
           font: { family: "'Plus Jakarta Sans', sans-serif", weight: "800", size: 11 },
@@ -820,7 +850,7 @@ function updateBenchmarkTab(data) {
         y: {
           type: "linear",
           position: "left",
-          grid: { color: "rgba(255, 255, 255, 0.08)" },
+          grid: { color: getThemePalette().grid },
           ticks: { color: "#34d399", font: { weight: "600", size: 11 }, callback: v => "$" + (v / 1000) + "k" }
         },
         y1: {
@@ -831,7 +861,7 @@ function updateBenchmarkTab(data) {
         },
         x: {
           grid: { display: false },
-          ticks: { color: "#e2e8f0", font: { weight: "600", size: 11 }, maxRotation: 45, minRotation: 20 }
+          ticks: { color: getThemePalette().tick, font: { weight: "600", size: 11 }, maxRotation: 45, minRotation: 20 }
         }
       }
     }
@@ -1010,7 +1040,7 @@ function renderExecutiveGrowthMatrix(matrix, mom, yoy) {
     card.innerHTML = `
       <div class="growth-card-header">
         <span class="growth-card-title">${m.name}</span>
-        <span class="role-pill" style="font-size:0.68rem;background:rgba(255,255,255,0.05);">${periodBadge}</span>
+        <span class="role-pill" style="font-size:0.68rem;background:var(--surface-subtle);">${periodBadge}</span>
       </div>
       <div class="growth-card-val">${fmtVal}</div>
       <div class="growth-comparisons">
@@ -1112,7 +1142,7 @@ function renderExecutiveRevenueTrendChart(trend, yoyByMonth, mode) {
         plugins: {
           legend: {
             labels: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 },
               usePointStyle: true,
               boxWidth: 8
@@ -1148,7 +1178,7 @@ function renderExecutiveRevenueTrendChart(trend, yoyByMonth, mode) {
         },
         scales: {
           y: {
-            grid: { color: "rgba(255, 255, 255, 0.08)" },
+            grid: { color: getThemePalette().grid },
             ticks: {
               color: "#34d399",
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 },
@@ -1158,7 +1188,7 @@ function renderExecutiveRevenueTrendChart(trend, yoyByMonth, mode) {
           x: {
             grid: { display: false },
             ticks: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 }
             }
           }
@@ -1191,7 +1221,7 @@ function renderExecutiveRevenueTrendChart(trend, yoyByMonth, mode) {
         plugins: {
           legend: {
             labels: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 },
               usePointStyle: true,
               boxWidth: 8
@@ -1226,7 +1256,7 @@ function renderExecutiveRevenueTrendChart(trend, yoyByMonth, mode) {
         },
         scales: {
           y: {
-            grid: { color: "rgba(255, 255, 255, 0.08)" },
+            grid: { color: getThemePalette().grid },
             ticks: {
               color: "#34d399",
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 },
@@ -1236,7 +1266,7 @@ function renderExecutiveRevenueTrendChart(trend, yoyByMonth, mode) {
           x: {
             grid: { display: false },
             ticks: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 },
               maxRotation: 45,
               minRotation: 20
@@ -1289,7 +1319,7 @@ function renderMonthlyActivationsChart(trend, yoyByMonth, mode) {
         plugins: {
           legend: {
             labels: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 },
               usePointStyle: true,
               boxWidth: 8
@@ -1325,16 +1355,16 @@ function renderMonthlyActivationsChart(trend, yoyByMonth, mode) {
         },
         scales: {
           y: {
-            grid: { color: "rgba(255, 255, 255, 0.08)" },
+            grid: { color: getThemePalette().grid },
             ticks: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 }
             }
           },
           x: {
             grid: { display: false },
             ticks: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 }
             }
           }
@@ -1396,7 +1426,7 @@ function renderMonthlyActivationsChart(trend, yoyByMonth, mode) {
         plugins: {
           legend: {
             labels: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 },
               usePointStyle: true,
               boxWidth: 8
@@ -1431,16 +1461,16 @@ function renderMonthlyActivationsChart(trend, yoyByMonth, mode) {
         },
         scales: {
           y: {
-            grid: { color: "rgba(255, 255, 255, 0.08)" },
+            grid: { color: getThemePalette().grid },
             ticks: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 }
             }
           },
           x: {
             grid: { display: false },
             ticks: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 },
               maxRotation: 45,
               minRotation: 20
@@ -1493,7 +1523,7 @@ function renderMonthlyCPOChart(trend, yoyByMonth, mode) {
         plugins: {
           legend: {
             labels: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 },
               usePointStyle: true,
               boxWidth: 8
@@ -1529,7 +1559,7 @@ function renderMonthlyCPOChart(trend, yoyByMonth, mode) {
         },
         scales: {
           y: {
-            grid: { color: "rgba(255, 255, 255, 0.08)" },
+            grid: { color: getThemePalette().grid },
             ticks: {
               color: "#34d399",
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 }
@@ -1538,7 +1568,7 @@ function renderMonthlyCPOChart(trend, yoyByMonth, mode) {
           x: {
             grid: { display: false },
             ticks: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 }
             }
           }
@@ -1589,7 +1619,7 @@ function renderMonthlyCPOChart(trend, yoyByMonth, mode) {
         plugins: {
           legend: {
             labels: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 },
               usePointStyle: true,
               boxWidth: 8
@@ -1627,7 +1657,7 @@ function renderMonthlyCPOChart(trend, yoyByMonth, mode) {
           y: {
             type: "linear",
             position: "left",
-            grid: { color: "rgba(255, 255, 255, 0.08)" },
+            grid: { color: getThemePalette().grid },
             ticks: {
               color: "#34d399",
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 }
@@ -1646,7 +1676,7 @@ function renderMonthlyCPOChart(trend, yoyByMonth, mode) {
           x: {
             grid: { display: false },
             ticks: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 },
               maxRotation: 45,
               minRotation: 20
@@ -1699,7 +1729,7 @@ function renderMonthlyRepairsChart(trend, yoyByMonth, mode) {
         plugins: {
           legend: {
             labels: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 },
               usePointStyle: true,
               boxWidth: 8
@@ -1735,7 +1765,7 @@ function renderMonthlyRepairsChart(trend, yoyByMonth, mode) {
         },
         scales: {
           y: {
-            grid: { color: "rgba(255, 255, 255, 0.08)" },
+            grid: { color: getThemePalette().grid },
             ticks: {
               color: "#2dd4bf",
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 }
@@ -1744,7 +1774,7 @@ function renderMonthlyRepairsChart(trend, yoyByMonth, mode) {
           x: {
             grid: { display: false },
             ticks: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 }
             }
           }
@@ -1808,7 +1838,7 @@ function renderMonthlyRepairsChart(trend, yoyByMonth, mode) {
         plugins: {
           legend: {
             labels: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 },
               usePointStyle: true,
               boxWidth: 8
@@ -1849,7 +1879,7 @@ function renderMonthlyRepairsChart(trend, yoyByMonth, mode) {
           y: {
             type: "linear",
             position: "left",
-            grid: { color: "rgba(255, 255, 255, 0.08)" },
+            grid: { color: getThemePalette().grid },
             ticks: {
               color: "#fbbf24",
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 }
@@ -1868,7 +1898,7 @@ function renderMonthlyRepairsChart(trend, yoyByMonth, mode) {
           x: {
             grid: { display: false },
             ticks: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 },
               maxRotation: 45,
               minRotation: 20
@@ -1921,7 +1951,7 @@ function renderMonthlyTrafficChart(trend, yoyByMonth, mode) {
         plugins: {
           legend: {
             labels: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 },
               usePointStyle: true,
               boxWidth: 8
@@ -1957,7 +1987,7 @@ function renderMonthlyTrafficChart(trend, yoyByMonth, mode) {
         },
         scales: {
           y: {
-            grid: { color: "rgba(255, 255, 255, 0.08)" },
+            grid: { color: getThemePalette().grid },
             ticks: {
               color: "#fb7185",
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 },
@@ -1967,7 +1997,7 @@ function renderMonthlyTrafficChart(trend, yoyByMonth, mode) {
           x: {
             grid: { display: false },
             ticks: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 }
             }
           }
@@ -2019,7 +2049,7 @@ function renderMonthlyTrafficChart(trend, yoyByMonth, mode) {
         plugins: {
           legend: {
             labels: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 },
               usePointStyle: true,
               boxWidth: 8
@@ -2060,7 +2090,7 @@ function renderMonthlyTrafficChart(trend, yoyByMonth, mode) {
           y: {
             type: "linear",
             position: "left",
-            grid: { color: "rgba(255, 255, 255, 0.08)" },
+            grid: { color: getThemePalette().grid },
             ticks: {
               color: "#fb7185",
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 },
@@ -2080,7 +2110,7 @@ function renderMonthlyTrafficChart(trend, yoyByMonth, mode) {
           x: {
             grid: { display: false },
             ticks: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 },
               maxRotation: 45,
               minRotation: 20
@@ -2223,7 +2253,7 @@ function renderMonthlyAccessoriesChart(trend, yoyByMonth, mode) {
         plugins: {
           legend: {
             labels: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 },
               usePointStyle: true,
               boxWidth: 8
@@ -2260,7 +2290,7 @@ function renderMonthlyAccessoriesChart(trend, yoyByMonth, mode) {
         },
         scales: {
           y: {
-            grid: { color: "rgba(255, 255, 255, 0.08)" },
+            grid: { color: getThemePalette().grid },
             ticks: {
               color: "#06b6d4",
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 },
@@ -2270,7 +2300,7 @@ function renderMonthlyAccessoriesChart(trend, yoyByMonth, mode) {
           x: {
             grid: { display: false },
             ticks: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 }
             }
           }
@@ -2320,7 +2350,7 @@ function renderMonthlyAccessoriesChart(trend, yoyByMonth, mode) {
         plugins: {
           legend: {
             labels: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 },
               usePointStyle: true,
               boxWidth: 8
@@ -2351,7 +2381,7 @@ function renderMonthlyAccessoriesChart(trend, yoyByMonth, mode) {
         },
         scales: {
           y: {
-            grid: { color: "rgba(255, 255, 255, 0.08)" },
+            grid: { color: getThemePalette().grid },
             ticks: {
               color: "#06b6d4",
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 },
@@ -2370,7 +2400,7 @@ function renderMonthlyAccessoriesChart(trend, yoyByMonth, mode) {
           x: {
             grid: { display: false },
             ticks: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 }
             }
           }
@@ -2421,7 +2451,7 @@ function renderMonthlyBundlesChart(trend, yoyByMonth, mode) {
         plugins: {
           legend: {
             labels: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 },
               usePointStyle: true,
               boxWidth: 8
@@ -2458,7 +2488,7 @@ function renderMonthlyBundlesChart(trend, yoyByMonth, mode) {
         },
         scales: {
           y: {
-            grid: { color: "rgba(255, 255, 255, 0.08)" },
+            grid: { color: getThemePalette().grid },
             ticks: {
               color: "#c084fc",
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 },
@@ -2468,7 +2498,7 @@ function renderMonthlyBundlesChart(trend, yoyByMonth, mode) {
           x: {
             grid: { display: false },
             ticks: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 }
             }
           }
@@ -2501,7 +2531,7 @@ function renderMonthlyBundlesChart(trend, yoyByMonth, mode) {
         plugins: {
           legend: {
             labels: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 12 },
               usePointStyle: true,
               boxWidth: 8
@@ -2529,7 +2559,7 @@ function renderMonthlyBundlesChart(trend, yoyByMonth, mode) {
         },
         scales: {
           y: {
-            grid: { color: "rgba(255, 255, 255, 0.08)" },
+            grid: { color: getThemePalette().grid },
             ticks: {
               color: "#c084fc",
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 },
@@ -2539,7 +2569,7 @@ function renderMonthlyBundlesChart(trend, yoyByMonth, mode) {
           x: {
             grid: { display: false },
             ticks: {
-              color: "#e2e8f0",
+              color: getThemePalette().tick,
               font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: 11 }
             }
           }

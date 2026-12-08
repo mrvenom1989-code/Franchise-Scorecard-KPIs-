@@ -244,7 +244,7 @@
           <h3 class="chart-title" style="display: flex; align-items: center; gap: 8px;">
             <i data-feather="trending-up" style="color: var(--accent-emerald); width: 18px; height: 18px;"></i>
             Growth Velocity: Year-on-Year (YoY) & Month-on-Month (MoM)
-            <span id="matrix-projected-pill" class="role-pill" style="display: none; margin-left: 8px; font-size: 0.7rem; background: rgba(245, 158, 11, 0.14); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); padding: 2px 8px;">Projected</span>
+            <span id="matrix-projected-pill" class="role-pill" style="display: none; margin-left: 10px; font-size: 0.85rem; font-weight: 800; background: #d9232a; color: #ffffff; border: 1px solid #b91c1c; padding: 4px 12px; letter-spacing: 0.6px; box-shadow: 0 2px 8px rgba(217, 35, 42, 0.25);">Projected</span>
           </h3>
           <span style="font-size: 0.75rem; color: var(--text-dim);">
             Active Period (<span id="matrix-curr-lbl" style="color: var(--accent-cyan); font-weight: 600;">Oct 26 MTD</span>) vs Prior Month (<span id="matrix-mom-lbl" style="color: var(--accent-purple);">Sept 26</span>) & Prior Year (<span id="matrix-yoy-lbl" style="color: var(--accent-amber);">Oct 2025</span>)
@@ -266,7 +266,7 @@
         <div class="chart-header" style="flex-wrap: wrap; gap: 8px;">
           <div>
             <h3 class="chart-title">Monthly Revenue Trend & YoY Overlay</h3>
-            <span style="font-size: 0.8rem; color: #cbd5e1; font-weight: 500;">Current 2026 vs 2025 Baseline</span>
+            <span style="font-size: 0.8rem; color: var(--text-muted); font-weight: 500;">Current 2026 vs 2025 Baseline</span>
           </div>
           <div class="chart-view-switcher" id="switcher-revenue">
             <button class="chart-view-btn active" onclick="setChartViewMode('revenue', 'timeline', this)">14-Mo Trend</button>
@@ -349,7 +349,7 @@
       </div>
       <div style="text-align: right;">
         <span style="font-size: 0.72rem; color: var(--text-dim); text-transform: uppercase;">Total Activations</span>
-        <div style="font-size: 1.7rem; font-weight: 800; color: #ffffff;" id="kpi-act-total-banner">0</div>
+        <div style="font-size: 1.7rem; font-weight: 800; color: var(--text-main);" id="kpi-act-total-banner">0</div>
       </div>
     </div>
 
@@ -393,7 +393,7 @@
         <div class="chart-header" style="flex-wrap: wrap; gap: 8px;">
           <div>
             <h3 class="chart-title">Monthly Activations Historical Trend</h3>
-            <span style="font-size: 0.8rem; color: #cbd5e1; font-weight: 500;">Past Months (New Activations + Migrations = Total)</span>
+            <span style="font-size: 0.8rem; color: var(--text-muted); font-weight: 500;">Past Months (New Activations + Migrations = Total)</span>
           </div>
           <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
             <div class="chart-view-switcher" id="switcher-activations">
@@ -457,7 +457,7 @@
         <div class="chart-header" style="flex-wrap: wrap; gap: 8px;">
           <div>
             <h3 class="chart-title">Monthly CPO Volume & Revenue Trend</h3>
-            <span style="font-size: 0.8rem; color: #cbd5e1; font-weight: 500;">Historical Units Sold & Revenue</span>
+            <span style="font-size: 0.8rem; color: var(--text-muted); font-weight: 500;">Historical Units Sold & Revenue</span>
           </div>
           <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
             <div class="chart-view-switcher" id="switcher-cpo">
@@ -517,7 +517,7 @@
         <div class="chart-header" style="flex-wrap: wrap; gap: 8px;">
           <div>
             <h3 class="chart-title">Monthly Repairs Historical Trend</h3>
-            <span style="font-size: 0.8rem; color: #cbd5e1; font-weight: 500;">Out-of-Warranty vs Insurance Volume</span>
+            <span style="font-size: 0.8rem; color: var(--text-muted); font-weight: 500;">Out-of-Warranty vs Insurance Volume</span>
           </div>
           <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
             <div class="chart-view-switcher" id="switcher-repairs">
@@ -571,7 +571,7 @@
         <div class="chart-header" style="flex-wrap: wrap; gap: 8px;">
           <div>
             <h3 class="chart-title">Monthly Accessories Historical Trend</h3>
-            <span style="font-size: 0.8rem; color: #cbd5e1; font-weight: 500;">Accessory Revenue ($) & Units Sold</span>
+            <span style="font-size: 0.8rem; color: var(--text-muted); font-weight: 500;">Accessory Revenue ($) & Units Sold</span>
           </div>
           <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
             <div class="chart-view-switcher" id="switcher-accessories">
@@ -591,7 +591,7 @@
         <div class="chart-header" style="flex-wrap: wrap; gap: 8px;">
           <div>
             <h3 class="chart-title">Protection Bundles Historical Trend</h3>
-            <span style="font-size: 0.8rem; color: #cbd5e1; font-weight: 500;">Warranty & Protection Plan Velocity</span>
+            <span style="font-size: 0.8rem; color: var(--text-muted); font-weight: 500;">Warranty & Protection Plan Velocity</span>
           </div>
           <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
             <div class="chart-view-switcher" id="switcher-bundles">
@@ -617,7 +617,7 @@
         <div class="chart-header" style="flex-wrap: wrap; gap: 8px;">
           <div>
             <h3 class="chart-title">Monthly Foot Traffic Historical Trend</h3>
-            <span style="font-size: 0.8rem; color: #cbd5e1; font-weight: 500;">Door Counter & Conversion Rate</span>
+            <span style="font-size: 0.8rem; color: var(--text-muted); font-weight: 500;">Door Counter & Conversion Rate</span>
           </div>
           <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
             <div class="chart-view-switcher" id="switcher-traffic">
