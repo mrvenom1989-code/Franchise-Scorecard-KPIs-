@@ -311,9 +311,10 @@ function updateExecutiveTab(data) {
     document.getElementById("kpi-traffic-count").innerHTML = "<span style='font-size:0.85rem;color:var(--text-muted);'>N/A</span>";
   }
 
-  // Inline Projected subtext badges on Executive KPI cards (visible when MTD projected data exists)
+  // Inline Projected subtext badges on Executive KPI cards (visible only for MTD periods with projected data)
+  const isMtdProj = Boolean(!data.is_range && data.period_type === "MTD" && proj);
   document.querySelectorAll(".mtd-proj-inline").forEach(el => {
-    el.style.display = proj ? "inline" : "none";
+    el.style.display = isMtdProj ? "inline" : "none";
   });
   if (proj) {
     const pSales = document.getElementById("kpi-projected-sales");
@@ -937,10 +938,12 @@ async function loadMonthlyTrends(locParam, periodId = "") {
     // 4. Update Executive Pulse Header Badges (use Projected EOM YoY when viewing MTD projections)
     const revMatrix = growthMatrix.find(m => m.name === "Gross Revenue");
     const actMatrix = growthMatrix.find(m => m.name === "Total Activations");
-    const revYoyBadgeObj = (revMatrix && revMatrix.projected_yoy_pct !== null && revMatrix.projected_yoy_pct !== undefined)
+    const revUseProj = Boolean(revMatrix && revMatrix.current_period_type === "MTD" && revMatrix.projected_yoy_pct !== null && revMatrix.projected_yoy_pct !== undefined);
+    const actUseProj = Boolean(actMatrix && actMatrix.current_period_type === "MTD" && actMatrix.projected_yoy_pct !== null && actMatrix.projected_yoy_pct !== undefined);
+    const revYoyBadgeObj = revUseProj
       ? { pct: revMatrix.projected_yoy_pct, current: revMatrix.projected_current, previous: revMatrix.yoy_previous, delta: revMatrix.projected_yoy_delta }
       : yoy.revenue;
-    const actYoyBadgeObj = (actMatrix && actMatrix.projected_yoy_pct !== null && actMatrix.projected_yoy_pct !== undefined)
+    const actYoyBadgeObj = actUseProj
       ? { pct: actMatrix.projected_yoy_pct, current: actMatrix.projected_current, previous: actMatrix.yoy_previous, delta: actMatrix.projected_yoy_delta }
       : yoy.activations;
     applyDelta("badge-exec-rev-yoy", revYoyBadgeObj, "Revenue YoY");
@@ -990,7 +993,7 @@ function renderExecutiveGrowthMatrix(matrix, mom, yoy) {
   if (yoyLbl) yoyLbl.innerText = yoy.prior_year_period || "N/A";
 
   const projPill = document.getElementById("matrix-projected-pill");
-  const anyProjected = Boolean((matrix || []).some(m => m.projected_current !== null && m.projected_current !== undefined));
+  const anyProjected = Boolean((matrix || []).some(m => m.current_period_type === "MTD" && m.projected_current !== null && m.projected_current !== undefined));
   if (projPill) {
     projPill.style.display = anyProjected ? "inline-flex" : "none";
   }
@@ -1002,7 +1005,7 @@ function renderExecutiveGrowthMatrix(matrix, mom, yoy) {
 
   container.innerHTML = "";
   matrix.forEach(m => {
-    const hasProjMetric = m.projected_current !== null && m.projected_current !== undefined;
+    const hasProjMetric = m.current_period_type === "MTD" && m.projected_current !== null && m.projected_current !== undefined;
     const val = hasProjMetric ? m.projected_current : m.current;
     let fmtVal = "";
     if (m.format === "currency") fmtVal = formatCurrency(val);

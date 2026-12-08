@@ -88,14 +88,22 @@ def run_suite():
             "Scorecard Nov 26 (all) revenue & tri-level benchmarks populated",
             r_sc.status_code == 200
             and abs(d_sc['summary']['gross_revenue_actual'] - 6162472.87) < 1.0
+            and d_sc['summary'].get('projected') is None
             and reg_bm.get('avg_revenue', 0) > 0
             and glob_bm.get('avg_revenue', 0) > 0,
-            (d_sc.get('summary', {}).get('gross_revenue_actual'), reg_bm.keys(), glob_bm.keys())
+            (d_sc.get('summary', {}).get('gross_revenue_actual'), d_sc.get('summary', {}).get('projected'), reg_bm.keys(), glob_bm.keys())
         )
 
         # 4. Trend Nov 26 (all) MoM, YoY, & 12-Month Calendar Completeness
         r_tr = client.get(f'/api/monthly-trend?location_id=all&period_id={p_nov26}')
         d_tr = r_tr.get_json()
+        nov_gm = d_tr.get('growth_matrix', [])
+        nov_gm_rev = next((m for m in nov_gm if m.get('name') == 'Gross Revenue'), {})
+        check(
+            "Nov 26 (FULL_MONTH) Growth Matrix uses actuals with no projected override",
+            nov_gm_rev.get('projected_current') is None and abs((nov_gm_rev.get('current') or 0) - 6162472.87) < 1.0,
+            nov_gm_rev
+        )
         yoy_cal = d_tr.get('yoy_by_month', [])
         p25_filled = sum(1 for m in yoy_cal if m.get('p2025') is not None)
         p26_filled = sum(1 for m in yoy_cal if m.get('p2026') is not None)

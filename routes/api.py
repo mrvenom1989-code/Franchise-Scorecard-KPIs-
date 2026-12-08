@@ -332,7 +332,7 @@ def get_scorecard_data():
         summary["asp"] = round(summary["gross_revenue_actual"] / summary["sales_volume"], 2) if summary["sales_volume"] > 0 else 0.0
         summary["daily_avg_revenue"] = round(summary["gross_revenue_actual"] / (store_count * (len(selected_pids) * 30 or 1)), 2) if store_count > 0 else 0.0
 
-        # Aggregate Projected MTD metrics from raw_extended_metrics.projected
+        # Aggregate Projected MTD metrics from raw_extended_metrics.projected ONLY for MTD periods with non-zero projected values
         proj_totals = {
             "traffic": 0, "gross_revenue": 0.0, "sales_volume": 0,
             "activations_total": 0, "activations_new": 0,
@@ -343,11 +343,11 @@ def get_scorecard_data():
             "repairs_total_volume": 0,
         }
         has_projected = False
-        if not is_range:
+        if not is_range and period_type == "MTD":
             for r in rows:
                 ext = r.get('raw_extended_metrics') or {}
                 proj = ext.get('projected') or {}
-                if proj:
+                if proj and any(float(proj.get(pk) or 0) > 0 for pk in proj_totals):
                     has_projected = True
                     for pk in proj_totals:
                         proj_totals[pk] += float(proj.get(pk) or 0)
@@ -626,7 +626,10 @@ def get_monthly_trend():
 
             ext = r.get('raw_extended_metrics') or {}
             proj = ext.get('projected') or {}
-            if proj:
+            if g.get("period_type") == "MTD" and proj and any(float(proj.get(pk) or 0) > 0 for pk in (
+                "gross_revenue", "activations_total", "cpo_units", "repairs_total_volume",
+                "traffic", "accessories_revenue", "accessories_volume", "protection_bundles"
+            )):
                 g["proj"]["has_data"] = True
                 g["proj"]["gross_revenue"] += float(proj.get("gross_revenue") or 0)
                 g["proj"]["activations_total"] += int(round(float(proj.get("activations_total") or 0)))

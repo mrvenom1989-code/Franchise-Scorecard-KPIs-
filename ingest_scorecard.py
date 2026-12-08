@@ -436,29 +436,31 @@ def parse_monthly_sheet(ws, sheet_name):
         else:
             record["kpis"]["conversion_rate_pct"] = 0.0
 
-        # Extract all Projected (MTD run-rate) metrics into raw_extended_metrics.projected
+        # Extract Projected (MTD run-rate) metrics ONLY for MTD sheets with actual projected data
         proj_oow_v = int(round(clean_num(get_val(["proj total wi repairs"], ["projected total oow repairs"], ["proj", "wi repairs"]))))
         proj_ins_v = int(round(clean_num(get_val(["proj part/ins vol"], ["projected insurance repairs"], ["proj", "part/ins vol"]))))
-        record["kpis"]["raw_extended_metrics"] = {
-            "projected": {
-                "traffic": int(round(clean_num(get_val(["proj traffic vol"], ["projected traffic"], ["proj", "traffic"])))),
-                "gross_revenue": round(record["kpis"]["gross_revenue_projected"], 2),
-                "sales_volume": int(round(clean_num(get_val(["proj vol"], ["projected total sales"], ["proj sales vol"], forbidden=["cpo", "acc", "wi", "part", "ins", "traffic", "act"])))),
-                "activations_total": int(round(clean_num(get_val(["proj total acttran"], ["projected total act"], ["proj", "acttran"])))),
-                "activations_new": int(round(clean_num(get_val(["proj total new act"], ["projected new act"], ["proj", "new act"])))),
-                "cpo_units": int(record["kpis"]["cpo_units_projected"]),
-                "cpo_revenue": round(clean_num(get_val(["proj all cpo rev"], ["projected all cpo rev"], ["proj", "cpo rev"])), 2),
-                "trade_in_units": int(round(clean_num(get_val(["proj cpo trd-ins"], ["projected trade-ins"], ["proj", "trd-in"])))),
-                "accessories_volume": int(round(clean_num(get_val(["proj acc vol"], ["projected total # accessory"], ["proj", "acc vol"])))),
-                "accessories_revenue": round(clean_num(get_val(["proj acc rev"], ["projected total accessory rev"], ["proj", "acc rev"])), 2),
-                "protection_bundles": int(round(clean_num(get_val(["proj prot bundle"], ["projected protection bundle"], ["proj", "bundle"])))),
-                "repairs_oow_volume": proj_oow_v,
-                "repairs_oow_revenue": round(clean_num(get_val(["proj total wi revenue"], ["projected total oow revenue"], ["proj", "wi revenue"])), 2),
-                "repairs_insurance_volume": proj_ins_v,
-                "repairs_insurance_revenue": round(clean_num(get_val(["proj part/ins rev"], ["projected insurance rev"], ["proj", "part/ins rev"])), 2),
-                "repairs_total_volume": proj_oow_v + proj_ins_v,
-            }
+        proj_payload = {
+            "traffic": int(round(clean_num(get_val(["proj traffic vol"], ["projected traffic"], ["proj", "traffic"])))),
+            "gross_revenue": round(record["kpis"]["gross_revenue_projected"], 2),
+            "sales_volume": int(round(clean_num(get_val(["proj vol"], ["projected total sales"], ["proj sales vol"], forbidden=["cpo", "acc", "wi", "part", "ins", "traffic", "act"])))),
+            "activations_total": int(round(clean_num(get_val(["proj total acttran"], ["projected total act"], ["proj", "acttran"])))),
+            "activations_new": int(round(clean_num(get_val(["proj total new act"], ["projected new act"], ["proj", "new act"])))),
+            "cpo_units": int(record["kpis"]["cpo_units_projected"]),
+            "cpo_revenue": round(clean_num(get_val(["proj all cpo rev"], ["projected all cpo rev"], ["proj", "cpo rev"])), 2),
+            "trade_in_units": int(round(clean_num(get_val(["proj cpo trd-ins"], ["projected trade-ins"], ["proj", "trd-in"])))),
+            "accessories_volume": int(round(clean_num(get_val(["proj acc vol"], ["projected total # accessory"], ["proj", "acc vol"])))),
+            "accessories_revenue": round(clean_num(get_val(["proj acc rev"], ["projected total accessory rev"], ["proj", "acc rev"])), 2),
+            "protection_bundles": int(round(clean_num(get_val(["proj prot bundle"], ["projected protection bundle"], ["proj", "bundle"])))),
+            "repairs_oow_volume": proj_oow_v,
+            "repairs_oow_revenue": round(clean_num(get_val(["proj total wi revenue"], ["projected total oow revenue"], ["proj", "wi revenue"])), 2),
+            "repairs_insurance_volume": proj_ins_v,
+            "repairs_insurance_revenue": round(clean_num(get_val(["proj part/ins rev"], ["projected insurance rev"], ["proj", "part/ins rev"])), 2),
+            "repairs_total_volume": proj_oow_v + proj_ins_v,
         }
+        if period_type == "MTD" and any(v > 0 for v in proj_payload.values()):
+            record["kpis"]["raw_extended_metrics"] = {"projected": proj_payload}
+        else:
+            record["kpis"]["raw_extended_metrics"] = {}
 
         rows.append(record)
 
