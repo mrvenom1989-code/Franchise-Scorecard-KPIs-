@@ -78,6 +78,12 @@
         </select>
       </div>
 
+      <!-- MTD Actual vs Projected EOM Switcher (Visible only when viewing MTD with projections) -->
+      <div id="mtd-projection-toggle" class="period-mode-toggle" style="display: none; border-color: rgba(245, 158, 11, 0.35);" title="Switch between actual MTD progress and Projected End-of-Month pace">
+        <button type="button" id="btn-mtd-actual" class="btn-period-mode active" onclick="setMtdViewMode('actual')">MTD Actual</button>
+        <button type="button" id="btn-mtd-projected" class="btn-period-mode" onclick="setMtdViewMode('projected')">Projected EOM</button>
+      </div>
+
       <!-- Custom Range Selector (From -> To) -->
       <div id="range-period-container" style="display: none; align-items: center; gap: 6px; flex-wrap: wrap;">
         <span style="font-size: 0.75rem; font-weight: 600; color: var(--text-muted);">From:</span>
@@ -183,7 +189,7 @@
         </div>
         <div class="kpi-value" id="kpi-sales-volume">0</div>
         <div class="kpi-subtext">
-          <span>ASP: <strong id="kpi-asp">$0</strong></span>
+          <span>ASP: <strong id="kpi-asp">$0</strong><span class="mtd-proj-inline" style="display:none;"> | Proj: <strong id="kpi-projected-sales">0</strong></span></span>
         </div>
         <div class="card-redirect-indicator"><span>Details</span> <i data-feather="arrow-right"></i></div>
       </div>
@@ -195,7 +201,7 @@
         </div>
         <div class="kpi-value" id="kpi-activations">0</div>
         <div class="kpi-subtext">
-          <span>New: <strong id="kpi-activations-new">0</strong> | Migrations: <strong id="kpi-activations-migrations-sub">0</strong></span>
+          <span>New: <strong id="kpi-activations-new">0</strong> | Mig: <strong id="kpi-activations-migrations-sub">0</strong><span class="mtd-proj-inline" style="display:none;"> | Proj: <strong id="kpi-projected-activations">0</strong></span></span>
         </div>
         <div class="card-redirect-indicator"><span>Activations</span> <i data-feather="arrow-right"></i></div>
       </div>
@@ -207,7 +213,7 @@
         </div>
         <div class="kpi-value" id="kpi-cpo-units">0</div>
         <div class="kpi-subtext">
-          <span>CPO Revenue: <strong id="kpi-cpo-revenue">$0</strong></span>
+          <span>CPO Rev: <strong id="kpi-cpo-revenue">$0</strong><span class="mtd-proj-inline" style="display:none;"> | Proj: <strong id="kpi-projected-cpo">0</strong></span></span>
         </div>
         <div class="card-redirect-indicator"><span>CPO Units</span> <i data-feather="arrow-right"></i></div>
       </div>
@@ -219,7 +225,7 @@
         </div>
         <div class="kpi-value" id="kpi-repairs-total">0</div>
         <div class="kpi-subtext">
-          <span>OOW: <strong id="kpi-repairs-oow">0</strong> | Ins: <strong id="kpi-repairs-ins">0</strong></span>
+          <span>OOW: <strong id="kpi-repairs-oow">0</strong> | Ins: <strong id="kpi-repairs-ins">0</strong><span class="mtd-proj-inline" style="display:none;"> | Proj: <strong id="kpi-projected-repairs">0</strong></span></span>
         </div>
         <div class="card-redirect-indicator"><span>Repairs</span> <i data-feather="arrow-right"></i></div>
       </div>
@@ -231,7 +237,7 @@
         </div>
         <div class="kpi-value" id="kpi-conversion-rate">0%</div>
         <div class="kpi-subtext">
-          <span>Traffic: <strong id="kpi-traffic-count">0</strong></span>
+          <span>Traffic: <strong id="kpi-traffic-count">0</strong><span class="mtd-proj-inline" style="display:none;"> | Proj Trf: <strong id="kpi-projected-traffic">0</strong></span></span>
         </div>
         <div class="card-redirect-indicator"><span>Traffic Funnel</span> <i data-feather="arrow-right"></i></div>
       </div>

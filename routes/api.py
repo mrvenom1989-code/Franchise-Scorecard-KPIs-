@@ -57,6 +57,19 @@ def prune_interim_periods(periods):
     ]
 
 
+def fetch_all_rows(make_query, page_size=1000):
+    """Paginate PostgREST queries in 1,000-row chunks so large multi-month queries never truncate."""
+    all_rows = []
+    offset = 0
+    while True:
+        chunk = make_query().order('id').range(offset, offset + page_size - 1).execute().data or []
+        all_rows.extend(chunk)
+        if len(chunk) < page_size:
+            break
+        offset += page_size
+    return all_rows
+
+
 @api_bp.route('/scorecard-data')
 @login_required
 def get_scorecard_data():
@@ -142,27 +155,33 @@ def get_scorecard_data():
             else:
                 is_range = False
 
+        period_type = 'RANGE' if is_range else 'FULL_MONTH'
         if not is_range:
             if not period_id:
-                p_resp = supabase.table('scorecard_periods').select('id, label').order('end_date', desc=True).limit(1).execute()
+                p_resp = supabase.table('scorecard_periods').select('id, label, period_type').order('end_date', desc=True).limit(1).execute()
                 if p_resp.data:
                     period_id = p_resp.data[0]['id']
+                    period_type = p_resp.data[0].get('period_type', 'FULL_MONTH')
                 else:
                     return jsonify({"error": "No periods found"}), 404
+            else:
+                p_meta = supabase.table('scorecard_periods').select('period_type').eq('id', period_id).limit(1).execute()
+                if p_meta.data:
+                    period_type = p_meta.data[0].get('period_type', 'FULL_MONTH')
             selected_pids = [period_id]
 
-        # Query monthly_kpis
-        query = supabase.table('monthly_kpis').select('*, locations(id, store_number, name, short_name, region, store_type)')
-        if len(selected_pids) == 1:
-            query = query.eq('period_id', selected_pids[0])
-        else:
-            query = query.in_('period_id', selected_pids)
+        # Query monthly_kpis (paginated to avoid PostgREST 1,000-row cap)
+        def make_kpi_query():
+            q = supabase.table('monthly_kpis').select('*, locations(id, store_number, name, short_name, region, store_type)')
+            if len(selected_pids) == 1:
+                q = q.eq('period_id', selected_pids[0])
+            else:
+                q = q.in_('period_id', selected_pids)
+            if target_loc_ids is not None:
+                q = q.in_('location_id', target_loc_ids)
+            return q
 
-        if target_loc_ids is not None:
-            query = query.in_('location_id', target_loc_ids)
-
-        kpi_resp = query.execute()
-        rows = kpi_resp.data or []
+        rows = fetch_all_rows(make_kpi_query)
 
         if not rows:
             return jsonify({
@@ -313,19 +332,51 @@ def get_scorecard_data():
         summary["asp"] = round(summary["gross_revenue_actual"] / summary["sales_volume"], 2) if summary["sales_volume"] > 0 else 0.0
         summary["daily_avg_revenue"] = round(summary["gross_revenue_actual"] / (store_count * (len(selected_pids) * 30 or 1)), 2) if store_count > 0 else 0.0
 
+        # Aggregate Projected MTD metrics from raw_extended_metrics.projected
+        proj_totals = {
+            "traffic": 0, "gross_revenue": 0.0, "sales_volume": 0,
+            "activations_total": 0, "activations_new": 0,
+            "cpo_units": 0, "cpo_revenue": 0.0, "trade_in_units": 0,
+            "accessories_volume": 0, "accessories_revenue": 0.0, "protection_bundles": 0,
+            "repairs_oow_volume": 0, "repairs_oow_revenue": 0.0,
+            "repairs_insurance_volume": 0, "repairs_insurance_revenue": 0.0,
+            "repairs_total_volume": 0,
+        }
+        has_projected = False
+        if not is_range:
+            for r in rows:
+                ext = r.get('raw_extended_metrics') or {}
+                proj = ext.get('projected') or {}
+                if proj:
+                    has_projected = True
+                    for pk in proj_totals:
+                        proj_totals[pk] += float(proj.get(pk) or 0)
+            if has_projected:
+                for pk in ("gross_revenue", "cpo_revenue", "accessories_revenue", "repairs_oow_revenue", "repairs_insurance_revenue"):
+                    proj_totals[pk] = round(proj_totals[pk], 2)
+                for pk in ("traffic", "sales_volume", "activations_total", "activations_new", "cpo_units", "trade_in_units",
+                           "accessories_volume", "protection_bundles", "repairs_oow_volume", "repairs_insurance_volume", "repairs_total_volume"):
+                    proj_totals[pk] = int(round(proj_totals[pk]))
+                proj_tot_tx = proj_totals["activations_total"] + proj_totals["cpo_units"] + proj_totals["repairs_oow_volume"]
+                proj_totals["conversion_rate_pct"] = round((proj_tot_tx / proj_totals["traffic"] * 100.0), 2) if proj_totals["traffic"] > 0 else 0.0
+                proj_totals["asp"] = round(proj_totals["gross_revenue"] / proj_totals["sales_volume"], 2) if proj_totals["sales_volume"] > 0 else 0.0
+                proj_totals["repairs_total_revenue"] = round(proj_totals["repairs_oow_revenue"] + proj_totals["repairs_insurance_revenue"], 2)
+        summary["projected"] = proj_totals if has_projected else None
+
         # Benchmarks: Regional, Global & Portfolio (aggregated across the selected periods)
         regional_benchmark = {}
         global_benchmark = {}
         portfolio_benchmark = {}
         try:
-            bm_query = supabase.table('monthly_kpis').select('gross_revenue_actual, sales_volume, activations_total, cpo_units_actual, repairs_oow_volume, foot_traffic_total, location_id, locations!inner(region, store_type)').eq('locations.store_type', 'franchise')
-            if len(selected_pids) == 1:
-                bm_query = bm_query.eq('period_id', selected_pids[0])
-            else:
-                bm_query = bm_query.in_('period_id', selected_pids)
+            def make_bm_query():
+                q = supabase.table('monthly_kpis').select('gross_revenue_actual, sales_volume, activations_total, cpo_units_actual, repairs_oow_volume, foot_traffic_total, location_id, locations!inner(region, store_type)').eq('locations.store_type', 'franchise')
+                if len(selected_pids) == 1:
+                    q = q.eq('period_id', selected_pids[0])
+                else:
+                    q = q.in_('period_id', selected_pids)
+                return q
 
-            bm_all_resp = bm_query.execute()
-            all_bm_rows = bm_all_resp.data or []
+            all_bm_rows = fetch_all_rows(make_bm_query)
             if all_bm_rows:
                 # Group benchmark rows by store to get multi-period totals per store
                 bm_store_map = {}
@@ -385,6 +436,7 @@ def get_scorecard_data():
 
         return jsonify({
             "period_id": period_id or (selected_pids[0] if selected_pids else None),
+            "period_type": period_type,
             "is_range": is_range,
             "range_label": range_label,
             "month_count": len(matching_periods) if is_range else 1,
@@ -473,23 +525,25 @@ def get_monthly_trend():
 
     try:
         # Fetch all periods (exclude interim MTD snapshots when finalized month exists)
-        p_resp = supabase.table('scorecard_periods').select('id, label, start_date, end_date').order('start_date').execute()
+        p_resp = supabase.table('scorecard_periods').select('id, label, start_date, end_date, period_type').order('start_date').execute()
         periods = prune_interim_periods(p_resp.data or [])
         p_map = {p['id']: p for p in periods}
 
-        # Query monthly_kpis for target locations
-        query = supabase.table('monthly_kpis').select(
-            'period_id, location_id, gross_revenue_actual, sales_volume, '
-            'activations_total, activations_new, activations_migrations, '
-            'activations_telus_post, activations_koodo_post, activations_koodo_pre, activations_renewals, '
-            'cpo_units_actual, cpo_revenue_actual, '
-            'repairs_oow_volume, repairs_oow_revenue, repairs_insurance_volume, repairs_insurance_revenue, '
-            'accessories_revenue, accessories_volume, protection_bundles_volume, foot_traffic_total'
-        )
-        if target_loc_ids is not None:
-            query = query.in_('location_id', target_loc_ids)
+        # Query monthly_kpis for target locations (paginated to avoid PostgREST 1,000-row cap)
+        def make_trend_query():
+            q = supabase.table('monthly_kpis').select(
+                'period_id, location_id, gross_revenue_actual, sales_volume, '
+                'activations_total, activations_new, activations_migrations, '
+                'activations_telus_post, activations_koodo_post, activations_koodo_pre, activations_renewals, '
+                'cpo_units_actual, cpo_revenue_actual, '
+                'repairs_oow_volume, repairs_oow_revenue, repairs_insurance_volume, repairs_insurance_revenue, '
+                'accessories_revenue, accessories_volume, protection_bundles_volume, foot_traffic_total, raw_extended_metrics'
+            )
+            if target_loc_ids is not None:
+                q = q.in_('location_id', target_loc_ids)
+            return q
 
-        kpis = query.execute().data or []
+        kpis = fetch_all_rows(make_trend_query)
 
         # Group by period
         grouped = {}
@@ -498,6 +552,7 @@ def get_monthly_trend():
             grouped[pid] = {
                 "period_id": pid,
                 "label": p['label'],
+                "period_type": p.get('period_type', 'FULL_MONTH'),
                 "start_date": p['start_date'],
                 "end_date": p['end_date'],
                 "gross_revenue_actual": 0.0,
@@ -522,7 +577,13 @@ def get_monthly_trend():
                 "protection_bundles_volume": 0,
                 "foot_traffic_total": 0,
                 "conversion_rate_pct": 0.0,
-                "store_count": 0
+                "store_count": 0,
+                "proj": {
+                    "gross_revenue": 0.0, "activations_total": 0, "cpo_units": 0,
+                    "repairs_total_volume": 0, "repairs_oow_volume": 0, "traffic": 0,
+                    "accessories_revenue": 0.0, "accessories_volume": 0, "protection_bundles": 0,
+                    "has_data": False
+                }
             }
 
         for r in kpis:
@@ -562,6 +623,20 @@ def get_monthly_trend():
             g["accessories_volume"] += int(r.get('accessories_volume') or 0)
             g["protection_bundles_volume"] += int(r.get('protection_bundles_volume') or 0)
             g["foot_traffic_total"] += int(r.get('foot_traffic_total') or 0)
+
+            ext = r.get('raw_extended_metrics') or {}
+            proj = ext.get('projected') or {}
+            if proj:
+                g["proj"]["has_data"] = True
+                g["proj"]["gross_revenue"] += float(proj.get("gross_revenue") or 0)
+                g["proj"]["activations_total"] += int(round(float(proj.get("activations_total") or 0)))
+                g["proj"]["cpo_units"] += int(round(float(proj.get("cpo_units") or 0)))
+                g["proj"]["repairs_total_volume"] += int(round(float(proj.get("repairs_total_volume") or 0)))
+                g["proj"]["repairs_oow_volume"] += int(round(float(proj.get("repairs_oow_volume") or 0)))
+                g["proj"]["traffic"] += int(round(float(proj.get("traffic") or 0)))
+                g["proj"]["accessories_revenue"] += float(proj.get("accessories_revenue") or 0)
+                g["proj"]["accessories_volume"] += int(round(float(proj.get("accessories_volume") or 0)))
+                g["proj"]["protection_bundles"] += int(round(float(proj.get("protection_bundles") or 0)))
 
         # Include periods that have recorded activity
         trend_list = [g for g in grouped.values() if g["store_count"] > 0]
@@ -758,26 +833,29 @@ def get_monthly_trend():
             py = next((t for t in trend_list if int(t["start_date"][:4]) == int(curr["start_date"][:4]) - 1 and int(t["start_date"][5:7]) == int(curr["start_date"][5:7])), None)
 
             metrics_def = [
-                ("Gross Revenue", "revenue", "currency", curr["gross_revenue_actual"], prev["gross_revenue_actual"] if prev else None, py["gross_revenue_actual"] if py else None),
-                ("Total Activations", "activations", "number", curr["activations_total"], prev["activations_total"] if prev else None, py["activations_total"] if py else None),
-                ("CPO Units Sold", "cpo_units", "number", curr["cpo_units_actual"], prev["cpo_units_actual"] if prev else None, py["cpo_units_actual"] if py else None),
-                ("Total Repairs", "repairs", "number", curr["repairs_total_volume"], prev["repairs_total_volume"] if prev else None, py["repairs_total_volume"] if py else None),
-                ("Foot Traffic", "traffic", "number", curr["foot_traffic_total"], prev["foot_traffic_total"] if prev else None, py["foot_traffic_total"] if py else None),
-                ("Conversion Rate", "conversion", "percent", curr["conversion_rate_pct"], prev["conversion_rate_pct"] if prev else None, py["conversion_rate_pct"] if py else None),
-                ("Accessory Revenue", "accessories_revenue", "currency", curr["accessories_revenue"], prev["accessories_revenue"] if prev else None, py["accessories_revenue"] if py else None),
-                ("Accessory Units", "accessories_volume", "number", curr["accessories_volume"], prev["accessories_volume"] if prev else None, py["accessories_volume"] if py else None),
-                ("Protection Bundles", "protection_bundles", "number", curr["protection_bundles_volume"], prev["protection_bundles_volume"] if prev else None, py["protection_bundles_volume"] if py else None),
+                ("Gross Revenue", "revenue", "currency", curr["gross_revenue_actual"], prev["gross_revenue_actual"] if prev else None, py["gross_revenue_actual"] if py else None, round(curr["proj"]["gross_revenue"], 2) if curr["proj"]["has_data"] else None),
+                ("Total Activations", "activations", "number", curr["activations_total"], prev["activations_total"] if prev else None, py["activations_total"] if py else None, curr["proj"]["activations_total"] if curr["proj"]["has_data"] else None),
+                ("CPO Units Sold", "cpo_units", "number", curr["cpo_units_actual"], prev["cpo_units_actual"] if prev else None, py["cpo_units_actual"] if py else None, curr["proj"]["cpo_units"] if curr["proj"]["has_data"] else None),
+                ("Total Repairs", "repairs", "number", curr["repairs_total_volume"], prev["repairs_total_volume"] if prev else None, py["repairs_total_volume"] if py else None, curr["proj"]["repairs_total_volume"] if curr["proj"]["has_data"] else None),
+                ("Foot Traffic", "traffic", "number", curr["foot_traffic_total"], prev["foot_traffic_total"] if prev else None, py["foot_traffic_total"] if py else None, curr["proj"]["traffic"] if curr["proj"]["has_data"] else None),
+                ("Conversion Rate", "conversion", "percent", curr["conversion_rate_pct"], prev["conversion_rate_pct"] if prev else None, py["conversion_rate_pct"] if py else None, round(((curr["proj"]["activations_total"] + curr["proj"]["cpo_units"] + curr["proj"]["repairs_oow_volume"]) / curr["proj"]["traffic"] * 100), 2) if (curr["proj"]["has_data"] and curr["proj"]["traffic"] > 0) else None),
+                ("Accessory Revenue", "accessories_revenue", "currency", curr["accessories_revenue"], prev["accessories_revenue"] if prev else None, py["accessories_revenue"] if py else None, round(curr["proj"]["accessories_revenue"], 2) if curr["proj"]["has_data"] else None),
+                ("Accessory Units", "accessories_volume", "number", curr["accessories_volume"], prev["accessories_volume"] if prev else None, py["accessories_volume"] if py else None, curr["proj"]["accessories_volume"] if curr["proj"]["has_data"] else None),
+                ("Protection Bundles", "protection_bundles", "number", curr["protection_bundles_volume"], prev["protection_bundles_volume"] if prev else None, py["protection_bundles_volume"] if py else None, curr["proj"]["protection_bundles"] if curr["proj"]["has_data"] else None),
             ]
 
-            for name, key, fmt, c_v, p_v, py_v in metrics_def:
+            for name, key, fmt, c_v, p_v, py_v, proj_v in metrics_def:
                 m_delta = calc_delta(c_v, p_v) if p_v is not None else None
                 y_delta = calc_delta(c_v, py_v) if py_v is not None else None
+                pm_delta = calc_delta(proj_v, p_v) if (proj_v is not None and p_v is not None) else None
+                py_delta = calc_delta(proj_v, py_v) if (proj_v is not None and py_v is not None) else None
                 growth_matrix.append({
                     "name": name,
                     "key": key,
                     "format": fmt,
                     "current": c_v,
                     "current_period": curr["label"],
+                    "current_period_type": curr.get("period_type", "FULL_MONTH"),
                     "mom_previous": p_v,
                     "mom_period": prev["label"] if prev else None,
                     "mom_pct": m_delta["pct"] if m_delta else None,
@@ -786,6 +864,11 @@ def get_monthly_trend():
                     "yoy_period": py["label"] if py else None,
                     "yoy_pct": y_delta["pct"] if y_delta else None,
                     "yoy_delta": y_delta["delta"] if y_delta else None,
+                    "projected_current": proj_v,
+                    "projected_mom_pct": pm_delta["pct"] if pm_delta else None,
+                    "projected_mom_delta": pm_delta["delta"] if pm_delta else None,
+                    "projected_yoy_pct": py_delta["pct"] if py_delta else None,
+                    "projected_yoy_delta": py_delta["delta"] if py_delta else None,
                 })
 
         return jsonify({
@@ -856,16 +939,17 @@ def export_csv():
             headers={"Content-Disposition": f"attachment;filename={filename}"}
         )
 
-    query = supabase.table('monthly_kpis').select('*, locations(store_number, name, region)')
-    if len(selected_pids) == 1:
-        query = query.eq('period_id', selected_pids[0])
-    else:
-        query = query.in_('period_id', selected_pids)
+    def make_csv_query():
+        q = supabase.table('monthly_kpis').select('*, locations(store_number, name, region)')
+        if len(selected_pids) == 1:
+            q = q.eq('period_id', selected_pids[0])
+        else:
+            q = q.in_('period_id', selected_pids)
+        if target_loc_ids is not None:
+            q = q.in_('location_id', target_loc_ids)
+        return q
 
-    if target_loc_ids is not None:
-        query = query.in_('location_id', target_loc_ids)
-    
-    rows = query.execute().data or []
+    rows = fetch_all_rows(make_csv_query)
 
     # Aggregate by store
     store_agg = {}

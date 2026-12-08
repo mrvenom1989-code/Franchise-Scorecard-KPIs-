@@ -11,6 +11,7 @@ if (window.ChartDataLabels) {
 let charts = {};
 let currentScorecardData = null;
 let currentBenchmarkMode = "regional"; // 'regional', 'global', 'portfolio', 'compare_all'
+let mtdViewMode = "actual"; // 'actual' or 'projected' (for MTD periods)
 let chartModes = {
   revenue: "timeline",
   activations: "timeline",
@@ -230,6 +231,22 @@ async function loadDashboardData() {
       }
     }
 
+    // MTD Actual vs Projected EOM toggle visibility
+    const mtdToggle = document.getElementById("mtd-projection-toggle");
+    const hasProj = Boolean(!data.is_range && data.period_type === "MTD" && data.summary && data.summary.projected);
+    if (mtdToggle) {
+      mtdToggle.style.display = hasProj ? "flex" : "none";
+    }
+    if (!hasProj && mtdViewMode !== "actual") {
+      mtdViewMode = "actual";
+    }
+    const btnActual = document.getElementById("btn-mtd-actual");
+    const btnProj = document.getElementById("btn-mtd-projected");
+    if (btnActual && btnProj) {
+      btnActual.classList.toggle("active", mtdViewMode === "actual");
+      btnProj.classList.toggle("active", mtdViewMode === "projected");
+    }
+
     updateExecutiveTab(data);
     updateActivationsTab(data);
     updateCpoTab(data);
@@ -252,12 +269,15 @@ async function loadDashboardData() {
 // 1. Update Executive Tab
 function updateExecutiveTab(data) {
   const s = data.summary || {};
-  document.getElementById("kpi-gross-revenue").innerText = formatCurrency(s.gross_revenue_actual);
-  document.getElementById("kpi-projected-revenue").innerText = formatCurrency(s.gross_revenue_projected);
-  document.getElementById("kpi-sales-volume").innerText = formatNumber(s.sales_volume);
-  document.getElementById("kpi-asp").innerText = formatCurrency(s.asp);
-  document.getElementById("kpi-activations").innerText = formatNumber(s.activations_total);
-  document.getElementById("kpi-activations-new").innerText = formatNumber(s.activations_new);
+  const proj = s.projected || null;
+  const useProj = Boolean(mtdViewMode === "projected" && proj);
+
+  document.getElementById("kpi-gross-revenue").innerText = formatCurrency(useProj ? proj.gross_revenue : s.gross_revenue_actual);
+  document.getElementById("kpi-projected-revenue").innerText = useProj ? `${formatCurrency(s.gross_revenue_actual)} (Actual MTD)` : formatCurrency(s.gross_revenue_projected);
+  document.getElementById("kpi-sales-volume").innerText = formatNumber(useProj ? proj.sales_volume : s.sales_volume);
+  document.getElementById("kpi-asp").innerText = formatCurrency(useProj ? proj.asp : s.asp);
+  document.getElementById("kpi-activations").innerText = formatNumber(useProj ? proj.activations_total : s.activations_total);
+  document.getElementById("kpi-activations-new").innerText = formatNumber(useProj ? proj.activations_new : s.activations_new);
 
   const migSub = document.getElementById("kpi-activations-migrations-sub");
   if (migSub) migSub.innerText = formatNumber(s.activations_migrations || 0);
@@ -265,18 +285,37 @@ function updateExecutiveTab(data) {
   const renSub = document.getElementById("kpi-activations-renewals");
   if (renSub) renSub.innerText = formatNumber(s.activations_renewals || 0);
 
-  document.getElementById("kpi-cpo-units").innerText = formatNumber(s.cpo_units_actual);
-  document.getElementById("kpi-cpo-revenue").innerText = formatCurrency(s.cpo_revenue_actual);
-  document.getElementById("kpi-repairs-total").innerText = formatNumber(s.repairs_oow_volume + s.repairs_insurance_volume);
-  document.getElementById("kpi-repairs-oow").innerText = formatNumber(s.repairs_oow_volume);
-  document.getElementById("kpi-repairs-ins").innerText = formatNumber(s.repairs_insurance_volume);
+  document.getElementById("kpi-cpo-units").innerText = formatNumber(useProj ? proj.cpo_units : s.cpo_units_actual);
+  document.getElementById("kpi-cpo-revenue").innerText = formatCurrency(useProj ? proj.cpo_revenue : s.cpo_revenue_actual);
+  document.getElementById("kpi-repairs-total").innerText = formatNumber(useProj ? proj.repairs_total_volume : (s.repairs_oow_volume + s.repairs_insurance_volume));
+  document.getElementById("kpi-repairs-oow").innerText = formatNumber(useProj ? proj.repairs_oow_volume : s.repairs_oow_volume);
+  document.getElementById("kpi-repairs-ins").innerText = formatNumber(useProj ? proj.repairs_insurance_volume : s.repairs_insurance_volume);
 
-  if (s.foot_traffic_total > 0) {
-    document.getElementById("kpi-conversion-rate").innerText = (s.conversion_rate_pct || 0) + "%";
-    document.getElementById("kpi-traffic-count").innerText = formatNumber(s.foot_traffic_total);
+  const trafficVal = useProj ? proj.traffic : s.foot_traffic_total;
+  const convVal = useProj ? proj.conversion_rate_pct : s.conversion_rate_pct;
+  if (trafficVal > 0) {
+    document.getElementById("kpi-conversion-rate").innerText = (convVal || 0) + "%";
+    document.getElementById("kpi-traffic-count").innerText = formatNumber(trafficVal);
   } else {
     document.getElementById("kpi-conversion-rate").innerHTML = "<span style='font-size:0.85rem;color:var(--accent-amber);'>Sensors Offline</span>";
     document.getElementById("kpi-traffic-count").innerHTML = "<span style='font-size:0.85rem;color:var(--text-muted);'>N/A</span>";
+  }
+
+  // Inline Projected subtext badges on Executive KPI cards
+  document.querySelectorAll(".mtd-proj-inline").forEach(el => {
+    el.style.display = (proj && !useProj) ? "inline" : "none";
+  });
+  if (proj) {
+    const pSales = document.getElementById("kpi-projected-sales");
+    const pAct = document.getElementById("kpi-projected-activations");
+    const pCpo = document.getElementById("kpi-projected-cpo");
+    const pRep = document.getElementById("kpi-projected-repairs");
+    const pTrf = document.getElementById("kpi-projected-traffic");
+    if (pSales) pSales.innerText = formatNumber(proj.sales_volume);
+    if (pAct) pAct.innerText = formatNumber(proj.activations_total);
+    if (pCpo) pCpo.innerText = formatNumber(proj.cpo_units);
+    if (pRep) pRep.innerText = formatNumber(proj.repairs_total_volume);
+    if (pTrf) pTrf.innerText = formatNumber(proj.traffic);
   }
 
   // Render Revenue Mix Bar Chart with Datalabels
@@ -699,9 +738,11 @@ function updateRepairsTab(data) {
 // 5. Update Accessories Tab
 function updateAccessoriesTab(data) {
   const s = data.summary || {};
-  document.getElementById("kpi-acc-revenue").innerText = formatCurrency(s.accessories_revenue);
-  document.getElementById("kpi-acc-volume").innerText = formatNumber(s.accessories_volume);
-  document.getElementById("kpi-protection-bundles").innerText = formatNumber(s.protection_bundles_volume);
+  const proj = s.projected || null;
+  const useProj = Boolean(mtdViewMode === "projected" && proj);
+  document.getElementById("kpi-acc-revenue").innerText = formatCurrency(useProj ? proj.accessories_revenue : s.accessories_revenue);
+  document.getElementById("kpi-acc-volume").innerText = formatNumber(useProj ? proj.accessories_volume : s.accessories_volume);
+  document.getElementById("kpi-protection-bundles").innerText = formatNumber(useProj ? proj.protection_bundles : s.protection_bundles_volume);
 }
 
 // 6. Update Traffic Tab
@@ -938,17 +979,22 @@ function renderExecutiveGrowthMatrix(matrix, mom, yoy) {
   }
 
   container.innerHTML = "";
+  const useProj = Boolean(mtdViewMode === "projected");
   matrix.forEach(m => {
+    const hasProjMetric = useProj && m.projected_current !== null && m.projected_current !== undefined;
+    const val = hasProjMetric ? m.projected_current : m.current;
     let fmtVal = "";
-    if (m.format === "currency") fmtVal = formatCurrency(m.current);
-    else if (m.format === "percent") fmtVal = (m.current || 0) + "%";
-    else fmtVal = formatNumber(m.current);
+    if (m.format === "currency") fmtVal = formatCurrency(val);
+    else if (m.format === "percent") fmtVal = (val || 0) + "%";
+    else fmtVal = formatNumber(val);
 
-    const momPct = m.mom_pct !== null && m.mom_pct !== undefined ? m.mom_pct : 0;
+    const rawMomPct = hasProjMetric ? m.projected_mom_pct : m.mom_pct;
+    const momPct = rawMomPct !== null && rawMomPct !== undefined ? rawMomPct : 0;
     const momClass = momPct > 0 ? "positive" : (momPct < 0 ? "negative" : "neutral");
     const momSign = momPct > 0 ? "+" : "";
 
-    const yoyPct = m.yoy_pct !== null && m.yoy_pct !== undefined ? m.yoy_pct : 0;
+    const rawYoyPct = hasProjMetric ? m.projected_yoy_pct : m.yoy_pct;
+    const yoyPct = rawYoyPct !== null && rawYoyPct !== undefined ? rawYoyPct : 0;
     const yoyClass = yoyPct > 0 ? "positive" : (yoyPct < 0 ? "negative" : "neutral");
     const yoySign = yoyPct > 0 ? "+" : "";
 
@@ -966,12 +1012,14 @@ function renderExecutiveGrowthMatrix(matrix, mom, yoy) {
       yoyPrevFmt = "--";
     }
 
+    const periodBadge = hasProjMetric ? `${m.current_period || ''} (Proj EOM)` : (m.current_period || '');
+
     const card = document.createElement("div");
     card.className = "growth-card";
     card.innerHTML = `
       <div class="growth-card-header">
         <span class="growth-card-title">${m.name}</span>
-        <span class="role-pill" style="font-size:0.68rem;background:rgba(255,255,255,0.05);">${m.current_period || ''}</span>
+        <span class="role-pill" style="font-size:0.68rem;background:${hasProjMetric ? 'rgba(245,158,11,0.15);color:#fbbf24' : 'rgba(255,255,255,0.05)'};">${periodBadge}</span>
       </div>
       <div class="growth-card-val">${fmtVal}</div>
       <div class="growth-comparisons">
@@ -2112,6 +2160,28 @@ function exportData() {
     const periodSelect = document.getElementById("period-select");
     const periodId = periodSelect ? periodSelect.value : "";
     window.location.href = `/api/export-csv?period_id=${periodId}&location_id=${locParam}`;
+  }
+}
+
+// Toggle between MTD Actual and Projected EOM pace
+function setMtdViewMode(mode) {
+  mtdViewMode = mode;
+  const btnActual = document.getElementById("btn-mtd-actual");
+  const btnProj = document.getElementById("btn-mtd-projected");
+  if (btnActual && btnProj) {
+    btnActual.classList.toggle("active", mode === "actual");
+    btnProj.classList.toggle("active", mode === "projected");
+  }
+  if (currentScorecardData) {
+    updateExecutiveTab(currentScorecardData);
+    updateAccessoriesTab(currentScorecardData);
+  }
+  if (monthlyTrendsData) {
+    renderExecutiveGrowthMatrix(
+      monthlyTrendsData.growth_matrix || [],
+      monthlyTrendsData.mom || {},
+      monthlyTrendsData.yoy || {}
+    );
   }
 }
 
