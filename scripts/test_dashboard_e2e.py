@@ -101,8 +101,8 @@ def run_suite():
         p26_filled = sum(1 for m in yoy_cal if m.get('p2026') is not None)
         acc_25_filled = sum(1 for m in yoy_cal if m.get('p2025') and (m['p2025'].get('accessories_revenue') or 0) > 0)
         check(
-            "12-Month YoY Calendar complete (12x 2025 w/ Accessories, 11x 2026)",
-            len(yoy_cal) == 12 and p25_filled == 12 and p26_filled == 11 and acc_25_filled == 12,
+            "12-Month YoY Calendar complete (12x 2025 w/ Accessories, 12x 2026)",
+            len(yoy_cal) == 12 and p25_filled == 12 and p26_filled == 12 and acc_25_filled == 12,
             (len(yoy_cal), p25_filled, p26_filled, acc_25_filled)
         )
 

@@ -14,7 +14,7 @@ if not SUPABASE_URL or not SUPABASE_KEY:
 
 sb = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-FILE_PATH = os.path.join(BASE_DIR, "Franchise Scorecard - Nov 26 Month End.xlsx")
+FILE_PATH = os.path.join(BASE_DIR, "Franchise Scorecard - Week ending EOD 12-06-26.xlsx")
 wb = openpyxl.load_workbook(FILE_PATH, data_only=True, read_only=True)
 
 periods = {p['label']: p for p in sb.table('scorecard_periods').select('*').execute().data}
@@ -40,7 +40,7 @@ def run_spot_check(sheet_name, sample_store_numbers):
     for c_i, v in enumerate(h_row):
         if not v: continue
         s = str(v).strip().lower()
-        if sheet_name in ('Nov 26', 'Nov 26 MTD'):
+        if sheet_name in ('Dec 26 MTD', 'Nov 26', 'Nov 26 MTD'):
             if s == 'total grrev mtd' and 'rev' not in col_idx: col_idx['rev'] = c_i
             elif s == 'sales vol' and 'sales' not in col_idx: col_idx['sales'] = c_i
             elif s == 'traffic vol' and 'traffic' not in col_idx: col_idx['traffic'] = c_i
@@ -82,7 +82,7 @@ def run_spot_check(sheet_name, sample_store_numbers):
             
         matched_xl_row = None
         for r in rows[5:]:
-            name_val = r[1] if sheet_name in ('Nov 26', 'Nov 26 MTD') else r[3]
+            name_val = r[1] if sheet_name in ('Dec 26 MTD', 'Nov 26', 'Nov 26 MTD') else r[3]
             if name_val and loc['short_name'].lower() in str(name_val).lower():
                 matched_xl_row = r
                 break
@@ -165,7 +165,7 @@ def run_yoy_spot_check(source_sheet, target_period_label, sample_store_numbers):
 
         matched_xl_row = None
         for r in rows[5:]:
-            name_val = r[1] if source_sheet in ('Nov 26', 'Nov 26 MTD') else r[3]
+            name_val = r[1] if source_sheet in ('Dec 26 MTD', 'Nov 26', 'Nov 26 MTD') else r[3]
             if name_val and loc['short_name'].lower() in str(name_val).lower():
                 matched_xl_row = r
                 break
@@ -194,7 +194,7 @@ def run_yoy_spot_check(source_sheet, target_period_label, sample_store_numbers):
             xl_acc_u = clean_num(matched_xl_row[116])
             xl_acc_r = clean_num(matched_xl_row[117])
             xl_bundle = clean_num(matched_xl_row[123])
-        elif source_sheet == 'Nov 26 MTD':
+        elif source_sheet in ('Dec 26 MTD', 'Nov 26 MTD'):
             xl_rev = clean_num(matched_xl_row[24])
             xl_sales = clean_num(matched_xl_row[23])
             xl_traffic = clean_num(matched_xl_row[9])
@@ -249,9 +249,11 @@ def run_yoy_spot_check(source_sheet, target_period_label, sample_store_numbers):
 if __name__ == "__main__":
     print(f"Loaded {len(periods)} periods and {len(locations)} locations from Supabase.\n")
     # 1. Spot check Current Month Actuals
+    run_spot_check('Dec 26 MTD', [826, 197, 333, 110, 312, 161, 201, 326, 703])
     run_spot_check('Nov 26', [826, 197, 333, 110, 312, 161, 201, 326, 703])
     run_spot_check('Oct 26', [826, 197, 333, 326, 703, 178])
     
     # 2. Spot check YoY Baselines (including Store 826 Aberdeen Mall)
+    run_yoy_spot_check('Dec 26 MTD', 'Dec 2025', [826, 197, 333, 110, 312, 326])
     run_yoy_spot_check('Nov 26', 'Nov 25', [826, 197, 333, 110, 312, 326])
     run_yoy_spot_check('Oct 26', 'Oct 2025', [826, 197, 333, 326, 703])

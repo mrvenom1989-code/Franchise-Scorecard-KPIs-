@@ -10,7 +10,7 @@ sys.path.insert(0, BASE_DIR)
 from config import supabase
 from ingest_scorecard import normalize_store_name, extract_store_num, clean_num
 
-EXCEL_PATH = os.path.join(BASE_DIR, "Franchise Scorecard - Nov 26 Month End.xlsx")
+EXCEL_PATH = os.path.join(BASE_DIR, "Franchise Scorecard - Week ending EOD 12-06-26.xlsx")
 
 # Configuration for extracting embedded YoY (2025) data from 2026 sheets
 YOY_CONFIGS = [
@@ -84,6 +84,30 @@ YOY_CONFIGS = [
             "rep_oow_r": 134,# YoY WI Revenue
             "rep_ins_u": 145,# Part/Ins Vol YoY
             "rep_ins_r": 146 # Part/Ins Rev YoY
+        }
+    },
+    {
+        "source_sheet": "Dec 26 MTD",
+        "target_period_label": "Dec 2025",
+        "header_row_idx": 4, # 0-indexed (row 5)
+        "start_row_idx": 5,  # 0-indexed (row 6)
+        "store_num_idx": 0,
+        "store_name_idx": 1,
+        "cols": {
+            "rev": 24,       # YoY Total GroRev
+            "sales": 23,     # YoY Sales Vol
+            "traffic": 9,    # Traffic Vol YoY
+            "act_new": 68,   # New Act YoY
+            "act_mig": 78,   # Total Mig YoY
+            "cpo_u": 108,    # YoY CPO Units
+            "cpo_r": 110,    # YoY CPO Rev
+            "acc_u": 128,    # YoY Acc Vol
+            "acc_r": 129,    # YOY Acc Rev
+            "bundle": 136,   # YoY Protection Bundle
+            "rep_oow_u": 148,# YoY WI # Repairs
+            "rep_oow_r": 149,# YoY WI Revenue
+            "rep_ins_u": 162,# Part/Ins Vol YoY
+            "rep_ins_r": 163 # Part/Ins Rev YoY
         }
     }
 ]
